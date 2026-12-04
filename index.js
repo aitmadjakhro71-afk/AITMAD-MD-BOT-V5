@@ -102,12 +102,20 @@ global.prefa = global.prefa || ['.', '!', '#', '/', '@'];
 
 const LEGACY_AUTH_DIR = path.join(__dirname, 'auth_info');
 const PAIR_SESSIONS_DIR = path.join(__dirname, 'pair_sessions');
+const VV_MEDIA_DIR = path.join(__dirname, 'database', 'vv-media');
+const ANTIDELETE_MEDIA_DIR = path.join(__dirname, 'database', 'antidelete-media');
+const STATUS_MEDIA_DIR = path.join(__dirname, 'database', 'status-media');
 const STATE_FILE = path.join(__dirname, 'database', 'bot_state.json');
 const STATS_FILE = path.join(__dirname, 'database', 'bot_stats.json');
 const WEB_PORT = Number(
     process.env.SERVER_PORT || process.env.PORT || process.env.WEB_PORT || 3000
 );
 const RESET_OLD_SESSION = process.env.RESET_OLD_SESSION === 'true';
+
+// Global synced session map for commands.js (.arc, .follow, .unfollow, .sessions)
+if (!(global.shadowSessions instanceof Map)) {
+    global.shadowSessions = new Map();
+}
 
 // Separate command handler & view-once modules (safe-loaded)
 let installViewOnceCache = () => {};
@@ -159,6 +167,20 @@ const MAX_GLOBAL_CACHE_ITEMS = 2000;
 const BOT_START_TIME = Date.now();
 let latestWaVersion = [2, 3000, 1023223821];
 const manualCloseSocks = new WeakSet();
+
+// =====================================================================
+// STATUS VAULT & AUTO-STATUS STATE (View / Like / Anti-Delete Status)
+// =====================================================================
+const statusCache = new Map(); // msgId -> { key, sender, pushName, timestamp, mtype, text, caption, mediaFile, mimetype, ptt, recovered }
+const MAX_STATUS_CACHE = 400;
+const statusStats = {
+    viewed: 0,
+    liked: 0,
+    cached: 0,
+    recovered: 0,
+    failed: 0
+};
+const recentRecoveredStatuses = [];
 
 function createSimpleCacheStore(maxEntries = 1000) {
     const store = new Map();
@@ -258,7 +280,10 @@ function createBaileysLogger(session) {
 const botState = {
     prefix: '.',
     isPublic: true,
-    owners: [DEFAULT_OWNER_NUMBER]
+    owners: [DEFAULT_OWNER_NUMBER],
+    autostatusview: true,
+    autostatuslike: true,
+    antistatus: true
 };
 
 const botStats = {
@@ -286,6 +311,9 @@ function loadBotState() {
         if (!Array.isArray(botState.owners) || !botState.owners.length) {
             botState.owners = [DEFAULT_OWNER_NUMBER];
         }
+        if (typeof botState.autostatusview !== 'boolean') botState.autostatusview = true;
+        if (typeof botState.autostatuslike !== 'boolean') botState.autostatuslike = true;
+        if (typeof botState.antistatus !== 'boolean') botState.antistatus = true;
     } catch (_) {}
 }
 
@@ -296,6 +324,9 @@ function saveBotState() {
     } catch (_) {}
 }
 
+global.botState = botState;
+global.saveBotState = saveBotState;
+
 function loadBotStats() {
     try {
         if (!fs.existsSync(STATS_FILE)) return;
@@ -304,6 +335,9 @@ function loadBotStats() {
         if (raw?.viewOnce) Object.assign(botStats.viewOnce, raw.viewOnce);
         if (Array.isArray(raw?.recentViewOnce)) {
             botStats.recentViewOnce = raw.recentViewOnce.slice(0, 25);
+        }
+        if (raw?.statusStats && typeof raw.statusStats === 'object') {
+            Object.assign(statusStats, raw.statusStats);
         }
     } catch (_) {}
 }
@@ -315,7 +349,7 @@ function scheduleSaveBotStats() {
         statsSaveTimeout = null;
         try {
             fs.mkdirSync(path.dirname(STATS_FILE), { recursive: true });
-            fs.writeFileSync(STATS_FILE, JSON.stringify(botStats, null, 2));
+            fs.writeFileSync(STATS_FILE, JSON.stringify({ ...botStats, statusStats }, null, 2));
         } catch (_) {}
     }, 1500);
 }
@@ -367,6 +401,91 @@ function formatDetailedUptime(ms) {
 }
 
 // =====================================================================
+// DISK & FOLDER STORAGE METRICS HELPERS
+// =====================================================================
+function formatBytes(bytes) {
+    const b = Number(bytes || 0);
+    if (b >= 1024 ** 3) return `${(b / (1024 ** 3)).toFixed(2)} GB`;
+    if (b >= 1024 ** 2) return `${(b / (1024 ** 2)).toFixed(2)} MB`;
+    if (b >= 1024) return `${(b / 1024).toFixed(1)} KB`;
+    return `${b} B`;
+}
+
+function getDiskStatsSafe() {
+    try {
+        if (typeof fs.statfsSync === 'function') {
+            const st = fs.statfsSync(__dirname);
+            const blockSize = Number(st.bsize || st.frsize || 4096);
+            const totalBytes = Number(st.blocks || 0) * blockSize;
+            const freeBytes = Number(st.bavail ?? st.bfree ?? 0) * blockSize;
+            const usedBytes = Math.max(0, totalBytes - freeBytes);
+            return {
+                supported: true,
+                totalBytes,
+                freeBytes,
+                usedBytes,
+                totalMB: Number((totalBytes / (1024 ** 2)).toFixed(1)),
+                freeMB: Number((freeBytes / (1024 ** 2)).toFixed(1)),
+                usedMB: Number((usedBytes / (1024 ** 2)).toFixed(1)),
+                totalGB: Number((totalBytes / (1024 ** 3)).toFixed(2)),
+                freeGB: Number((freeBytes / (1024 ** 3)).toFixed(2)),
+                usedGB: Number((usedBytes / (1024 ** 3)).toFixed(2)),
+                usedPercent: totalBytes > 0 ? Number(((usedBytes / totalBytes) * 100).toFixed(1)) : 0,
+                totalFormatted: formatBytes(totalBytes),
+                freeFormatted: formatBytes(freeBytes),
+                usedFormatted: formatBytes(usedBytes)
+            };
+        }
+    } catch (_) {}
+    return {
+        supported: false,
+        totalBytes: 0,
+        freeBytes: 0,
+        usedBytes: 0,
+        totalMB: 0,
+        freeMB: 0,
+        usedMB: 0,
+        totalGB: 0,
+        freeGB: 0,
+        usedGB: 0,
+        usedPercent: 0,
+        totalFormatted: 'N/A',
+        freeFormatted: 'N/A',
+        usedFormatted: 'N/A'
+    };
+}
+
+function getFolderStatsSafe(dirPath) {
+    let totalBytes = 0;
+    let fileCount = 0;
+    const walk = (p) => {
+        try {
+            if (!fs.existsSync(p)) return;
+            const entries = fs.readdirSync(p, { withFileTypes: true });
+            for (const entry of entries) {
+                const full = path.join(p, entry.name);
+                if (entry.isDirectory()) {
+                    walk(full);
+                } else if (entry.isFile()) {
+                    fileCount += 1;
+                    try {
+                        totalBytes += fs.statSync(full).size;
+                    } catch (_) {}
+                }
+            }
+        } catch (_) {}
+    };
+    walk(dirPath);
+    return {
+        exists: fs.existsSync(dirPath),
+        fileCount,
+        sizeBytes: totalBytes,
+        sizeMB: Number((totalBytes / (1024 ** 2)).toFixed(2)),
+        sizeFormatted: formatBytes(totalBytes)
+    };
+}
+
+// =====================================================================
 // MULTI-SESSION MANAGER
 // SECTION 1: PAIRING SECTION (Unregistered Only -> Ubuntu/Chrome Pairing)
 // SECTION 2: ANDROID SECTION (Registered Only -> Connected + VV)
@@ -398,6 +517,22 @@ const SessionManager = (() => {
 
     // Map<sessionId, SessionInstance>
     const sessions = new Map();
+
+    function syncShadowSession(session) {
+        try {
+            if (!session) return;
+            const key = normalizePhone(session.id, session.phone || session.id);
+            if (!key) return;
+            if (session.sock && session.currentSessionSection === 'ANDROID' && session.connectionStatus === 'open') {
+                global.shadowSessions.set(key, session.sock);
+            } else {
+                const existing = global.shadowSessions.get(key);
+                if (!existing || existing === session.sock || session.connectionStatus === 'close') {
+                    global.shadowSessions.delete(key);
+                }
+            }
+        } catch (_) {}
+    }
 
     function createSessionInstance(rawSessionId) {
         const cleanId = sanitizeSessionId(normalizePhone(rawSessionId, rawSessionId));
@@ -671,6 +806,7 @@ const SessionManager = (() => {
             sessionId: session?.id || '',
             phone: session?.phone || '',
             connectedNumber: session?.sock?.user?.id ? jidToNumber(session.sock.user.id) : '',
+            connectedName: session?.sock?.user?.name || session?.sock?.user?.verifiedName || '',
             section: active.section,
             platform: active.platform,
             osName: active.osName,
@@ -726,8 +862,8 @@ const SessionManager = (() => {
     // WITHOUT closing or logging out any other active/paired sessions.
     async function requestOnDemandPairingCode(rawPhone) {
         const target = normalizePhone(rawPhone || getPrimaryOwnerNumber(), '');
-        if (!target || target.length < 10) {
-            throw new Error('Valid phone number likhein (e.g. 923213512243)');
+        if (!target || target.length < 10 || target.length > 15) {
+            throw new Error('Valid phone number likhein with country code (e.g. 923213512243)');
         }
 
         const session = createSessionInstance(target);
@@ -760,6 +896,7 @@ const SessionManager = (() => {
         session.connectedAt = null;
         session.consecutive401Count = 0;
         session.connectionStatus = 'connecting';
+        syncShadowSession(session);
 
         console.log(`[CHROME-PAIR][${session.id}] Starting isolated Section 1 (Pairing) for ${target}...`);
 
@@ -787,6 +924,28 @@ const SessionManager = (() => {
 
             startSession(session);
         });
+    }
+
+    async function reconnectSession(rawSessionId) {
+        const session = getSession(rawSessionId);
+        if (!session) {
+            throw new Error('Session not found.');
+        }
+        if (session.reconnectTimer) {
+            clearTimeout(session.reconnectTimer);
+            session.reconnectTimer = null;
+        }
+        if (session.sock) {
+            manualCloseSocks.add(session.sock);
+            try { session.sock.end(new Error('Manual reconnect')); } catch (_) {}
+            session.sock = null;
+        }
+        session.isStarting = false;
+        session.pairingRequested = false;
+        session.connectionStatus = 'connecting';
+        syncShadowSession(session);
+        startSession(session);
+        return session.id;
     }
 
     async function logoutAndRemoveSession(rawSessionId) {
@@ -823,6 +982,7 @@ const SessionManager = (() => {
         session.pairingRequested = false;
         session.connectionStatus = 'close';
         session.latestPairingCode = '';
+        syncShadowSession(session);
 
         try {
             if (session.authDir && fs.existsSync(session.authDir)) {
@@ -833,6 +993,7 @@ const SessionManager = (() => {
         }
 
         sessions.delete(session.id);
+        global.shadowSessions.delete(session.id);
         return true;
     }
 
@@ -855,9 +1016,228 @@ const SessionManager = (() => {
         resolveInitialTargetNumber,
         requestPrimaryPairingCode,
         requestOnDemandPairingCode,
-        logoutAndRemoveSession
+        reconnectSession,
+        logoutAndRemoveSession,
+        syncShadowSession
     };
 })();
+
+global.SessionManager = SessionManager;
+
+// =====================================================================
+// AUTO STATUS VIEW / LIKE + ANTI-DELETE STATUS VAULT
+// =====================================================================
+function unwrapStatusMessage(msgObj) {
+    let cur = msgObj || null;
+    let guard = 0;
+    while (cur && typeof cur === 'object' && guard < 10) {
+        guard++;
+        if (cur.ephemeralMessage?.message) { cur = cur.ephemeralMessage.message; continue; }
+        if (cur.viewOnceMessage?.message) { cur = cur.viewOnceMessage.message; continue; }
+        if (cur.viewOnceMessageV2?.message) { cur = cur.viewOnceMessageV2.message; continue; }
+        if (cur.documentWithCaptionMessage?.message) { cur = cur.documentWithCaptionMessage.message; continue; }
+        break;
+    }
+    return cur;
+}
+
+function getStatusMediaExt(kind, mimetype = '') {
+    const mt = String(mimetype || '').toLowerCase();
+    if (mt.includes('jpeg') || mt.includes('jpg')) return '.jpg';
+    if (mt.includes('png')) return '.png';
+    if (mt.includes('webp')) return '.webp';
+    if (mt.includes('mp4')) return '.mp4';
+    if (mt.includes('ogg') || mt.includes('opus')) return '.ogg';
+    if (mt.includes('mp3') || mt.includes('mpeg')) return '.mp3';
+    if (kind === 'image') return '.jpg';
+    if (kind === 'video') return '.mp4';
+    if (kind === 'audio') return '.ogg';
+    return '.bin';
+}
+
+async function handleIncomingStatus(lib, session, sock, rawMsg) {
+    try {
+        if (!rawMsg?.key || rawMsg.key.remoteJid !== 'status@broadcast') return;
+        if (rawMsg.key.fromMe) return;
+
+        const participant = rawMsg.key.participant || rawMsg.participant || '';
+        const msgId = rawMsg.key.id;
+        if (!msgId) return;
+
+        // 1. Auto Status View
+        if (botState.autostatusview) {
+            try {
+                if (typeof sock.readMessages === 'function') {
+                    await sock.readMessages([rawMsg.key]);
+                    statusStats.viewed += 1;
+                    scheduleSaveBotStats();
+                }
+            } catch (err) {
+                logErr(`STATUS-VIEW:${session.id}`, err);
+            }
+        }
+
+        // 2. Auto Status Like
+        if (botState.autostatuslike && participant) {
+            try {
+                await sock.sendMessage(
+                    'status@broadcast',
+                    { react: { text: '❤️', key: rawMsg.key } },
+                    { statusJidList: [participant] }
+                );
+                statusStats.liked += 1;
+                scheduleSaveBotStats();
+            } catch (err) {
+                logErr(`STATUS-LIKE:${session.id}`, err);
+            }
+        }
+
+        // 3. Anti-Delete Status Cache (on arrival)
+        if (!botState.antistatus || !rawMsg.message) return;
+        if (statusCache.has(msgId)) return;
+
+        const unwrapped = unwrapStatusMessage(rawMsg.message);
+        if (!unwrapped || typeof unwrapped !== 'object') return;
+
+        let kind = null;
+        let mediaNode = null;
+        if (unwrapped.imageMessage) { kind = 'image'; mediaNode = unwrapped.imageMessage; }
+        else if (unwrapped.videoMessage) { kind = 'video'; mediaNode = unwrapped.videoMessage; }
+        else if (unwrapped.audioMessage) { kind = 'audio'; mediaNode = unwrapped.audioMessage; }
+
+        const text = unwrapped.conversation || unwrapped.extendedTextMessage?.text || '';
+        const caption = mediaNode?.caption || '';
+        const mimetype = mediaNode?.mimetype || '';
+        const ptt = Boolean(mediaNode?.ptt);
+
+        let mediaFile = null;
+        if (kind && mediaNode && typeof lib?.downloadContentFromMessage === 'function') {
+            try {
+                const stream = await lib.downloadContentFromMessage(mediaNode, kind);
+                const chunks = [];
+                let total = 0;
+                for await (const chunk of stream) {
+                    chunks.push(chunk);
+                    total += chunk.length;
+                    if (total > 20 * 1024 * 1024) break;
+                }
+                if (total > 0 && total <= 20 * 1024 * 1024) {
+                    fs.mkdirSync(STATUS_MEDIA_DIR, { recursive: true });
+                    const ext = getStatusMediaExt(kind, mimetype);
+                    const safeId = String(msgId).replace(/[^A-Za-z0-9._-]/g, '_');
+                    const dest = path.join(STATUS_MEDIA_DIR, `status-${safeId}${ext}`);
+                    fs.writeFileSync(dest, Buffer.concat(chunks));
+                    mediaFile = dest;
+                }
+            } catch (err) {
+                logErr(`STATUS-CACHE:${session.id}`, err);
+            }
+        }
+
+        if (!kind && !text) return;
+
+        while (statusCache.size >= MAX_STATUS_CACHE) {
+            const oldestKey = statusCache.keys().next().value;
+            if (!oldestKey) break;
+            const old = statusCache.get(oldestKey);
+            if (old?.mediaFile && fs.existsSync(old.mediaFile)) {
+                try { fs.unlinkSync(old.mediaFile); } catch (_) {}
+            }
+            statusCache.delete(oldestKey);
+        }
+
+        statusCache.set(msgId, {
+            id: msgId,
+            sessionId: session.id,
+            key: rawMsg.key,
+            participant,
+            senderNumber: jidToNumber(participant),
+            pushName: rawMsg.pushName || '',
+            timestamp: rawMsg.messageTimestamp ? Number(rawMsg.messageTimestamp) * 1000 : Date.now(),
+            kind: kind || 'text',
+            text,
+            caption,
+            mimetype,
+            ptt,
+            mediaFile,
+            recovered: false
+        });
+        statusStats.cached += 1;
+        scheduleSaveBotStats();
+    } catch (err) {
+        logErr(`STATUS-HANDLER:${session?.id || '?'}`, err);
+    }
+}
+
+async function recoverDeletedStatus(session, sock, msgId, participantHint = '') {
+    try {
+        if (!botState.antistatus || !msgId) return;
+        const cached = statusCache.get(msgId);
+        if (!cached || cached.recovered) return;
+        cached.recovered = true;
+
+        const connectedNumber = jidToNumber(sock?.user?.id) || session.phone || getPrimaryOwnerNumber();
+        if (!connectedNumber) return;
+        const selfJid = `${connectedNumber}@s.whatsapp.net`;
+
+        const senderJid = cached.participant || participantHint || '';
+        const senderNum = cached.senderNumber || jidToNumber(senderJid) || 'Unknown';
+        const timeStr = new Date(cached.timestamp || Date.now()).toLocaleString();
+        const header =
+            `🛡️ *ANTI-DELETE STATUS RECOVERED*\n` +
+            `👤 *From:* @${senderNum}${cached.pushName ? ` (${cached.pushName})` : ''}\n` +
+            `🕒 *Posted:* ${timeStr}`;
+
+        const mentions = senderJid ? [senderJid] : [];
+
+        if (cached.kind === 'text') {
+            await sock.sendMessage(selfJid, {
+                text: `${header}\n\n📝 *Status Text:*\n${cached.text}`,
+                mentions
+            });
+        } else if (cached.mediaFile && fs.existsSync(cached.mediaFile)) {
+            const buf = fs.readFileSync(cached.mediaFile);
+            const fullCap = cached.caption ? `${header}\n\n💬 *Caption:* ${cached.caption}` : header;
+            if (cached.kind === 'image') {
+                await sock.sendMessage(selfJid, { image: buf, caption: fullCap, mentions });
+            } else if (cached.kind === 'video') {
+                await sock.sendMessage(selfJid, { video: buf, caption: fullCap, mimetype: cached.mimetype || 'video/mp4', mentions });
+            } else if (cached.kind === 'audio') {
+                await sock.sendMessage(selfJid, { text: fullCap, mentions });
+                await sock.sendMessage(selfJid, {
+                    audio: buf,
+                    mimetype: cached.mimetype || 'audio/ogg; codecs=opus',
+                    ptt: cached.ptt
+                });
+            }
+        } else {
+            statusStats.failed += 1;
+            await sock.sendMessage(selfJid, {
+                text: `${header}\n\n⚠️ Deleted ${cached.kind} status cache se read nahi ho saka.${cached.caption ? `\n💬 *Caption:* ${cached.caption}` : ''}`,
+                mentions
+            });
+            scheduleSaveBotStats();
+            return;
+        }
+
+        statusStats.recovered += 1;
+        recentRecoveredStatuses.unshift({
+            id: cached.id,
+            sender: cached.pushName || senderNum,
+            senderNumber: senderNum,
+            kind: cached.kind,
+            caption: cached.caption || cached.text || '',
+            time: Date.now(),
+            mediaUrl: cached.mediaFile ? `/api/media/status/${encodeURIComponent(path.basename(cached.mediaFile))}` : ''
+        });
+        if (recentRecoveredStatuses.length > 30) recentRecoveredStatuses.length = 30;
+        scheduleSaveBotStats();
+        console.log(`[ANTI-STATUS][${session.id}] Recovered deleted ${cached.kind} status from ${senderNum} -> ${connectedNumber}`);
+    } catch (err) {
+        statusStats.failed += 1;
+        logErr(`ANTI-STATUS:${session?.id || '?'}`, err);
+    }
+}
 
 // =====================================================================
 // VIEW-ONCE & MESSAGE STATS TRACKER
@@ -1063,6 +1443,8 @@ function getCombinedStatsPayload(requestedSessionId = '') {
     const allSessions = SessionManager.getAllSessions();
     const sessionSummaries = allSessions.map((s) => SessionManager.getSessionStats(s));
     const activeCount = sessionSummaries.filter((s) => s.status === 'open').length;
+    const pairingCount = sessionSummaries.filter((s) => s.section === 'CHROME_PAIR' && s.status !== 'open').length;
+    const disconnectedCount = sessionSummaries.filter((s) => s.status === 'close' || s.status === 'idle').length;
 
     let focusSession = requestedSessionId ? SessionManager.getSession(requestedSessionId) : null;
     if (!focusSession) {
@@ -1089,6 +1471,15 @@ function getCombinedStatsPayload(requestedSessionId = '') {
             pairingCode: ''
         };
 
+    const mem = process.memoryUsage();
+    const disk = getDiskStatsSafe();
+    const storage = {
+        pairSessions: getFolderStatsSafe(PAIR_SESSIONS_DIR),
+        vvMedia: getFolderStatsSafe(VV_MEDIA_DIR),
+        antideleteMedia: getFolderStatsSafe(ANTIDELETE_MEDIA_DIR),
+        statusMedia: getFolderStatsSafe(STATUS_MEDIA_DIR)
+    };
+
     return {
         botTitle: BOT_TITLE,
         ownerName: OWNER_NAME,
@@ -1096,6 +1487,8 @@ function getCombinedStatsPayload(requestedSessionId = '') {
         waVersion: latestWaVersion.join('.'),
         totalSessions: sessionSummaries.length,
         activeSessions: activeCount,
+        pairingSessions: pairingCount,
+        disconnectedSessions: disconnectedCount,
         primarySessionId: focusStats.sessionId,
         sessions: sessionSummaries,
         sessionSection: focusStats.section,
@@ -1107,10 +1500,32 @@ function getCombinedStatsPayload(requestedSessionId = '') {
         pairingCode: focusStats.pairingCode,
         pairingNumber: focusStats.phone || getPrimaryOwnerNumber(),
         uptime: formatDetailedUptime(Date.now() - BOT_START_TIME),
-        ramMB: Number((process.memoryUsage().heapUsed / 1024 / 1024).toFixed(1)),
+        uptimeSeconds: Math.floor((Date.now() - BOT_START_TIME) / 1000),
+        ramMB: Number((mem.heapUsed / 1024 / 1024).toFixed(1)),
+        system: {
+            platform: process.platform,
+            arch: process.arch,
+            nodeVersion: process.version,
+            pid: process.pid,
+            heapUsedMB: Number((mem.heapUsed / 1024 / 1024).toFixed(1)),
+            heapTotalMB: Number((mem.heapTotal / 1024 / 1024).toFixed(1)),
+            rssMB: Number((mem.rss / 1024 / 1024).toFixed(1))
+        },
+        disk,
+        storage,
         cacheCount: messageCache.size,
         cacheLimit: MAX_GLOBAL_CACHE_ITEMS,
         messages: { ...botStats.messages },
+        statusSettings: {
+            autostatusview: Boolean(botState.autostatusview),
+            autostatuslike: Boolean(botState.autostatuslike),
+            antistatus: Boolean(botState.antistatus)
+        },
+        statusVault: {
+            ...statusStats,
+            cachedInMemory: statusCache.size,
+            recentRecovered: recentRecoveredStatuses.slice(0, 15)
+        },
         viewOnce: {
             ...botStats.viewOnce,
             saved: typeof realSaved === 'number' ? realSaved : botStats.viewOnce.saved,
@@ -1366,6 +1781,7 @@ function getDashboardHtml() {
     <div class="card"><div class="sub">🧠 Heap RAM</div><div id="sRam" class="num" style="color:var(--violet);">0.0 MB</div></div>
     <div class="card"><div class="sub">🌐 Active Sessions</div><div id="sSessions" class="num" style="color:var(--emerald);">0 / 0</div><div class="sub">Mode: <span id="sMode">Multi-Session</span></div></div>
     <div class="card"><div class="sub">💾 Shared Msg Cache</div><div id="sCache" class="num" style="color:var(--amber);">0 / 2000</div></div>
+    <div class="card"><div class="sub">💿 Disk Free</div><div id="sDiskFree" class="num" style="color:var(--sky);">-</div><div class="sub" id="sDiskSub">-</div></div>
   </div>
 
   <div class="box">
@@ -1410,7 +1826,7 @@ function getDashboardHtml() {
   </div>
 
   <div class="box">
-    <div class="section-title">👁️ View-Once (VV) &amp; 🗑️ Anti-Delete Breakdown</div>
+    <div class="section-title">👁️ View-Once (VV), 🗑️ Anti-Delete &amp; 📡 Status Vault Breakdown</div>
     <div class="metrics" style="margin-bottom:0;">
       <div class="card"><div class="sub">👁️ Total VV Aaye</div><div id="vvTotal" class="num">0</div></div>
       <div class="card"><div class="sub">✅ Cache Save Hue</div><div id="vvSaved" class="num" style="color:var(--emerald);">0</div></div>
@@ -1419,6 +1835,7 @@ function getDashboardHtml() {
       <div class="card"><div class="sub">🎬 VV Videos</div><div id="vvVideos" class="num" style="color:var(--sky);">0</div></div>
       <div class="card"><div class="sub">🎙️ VV Voice / Audio</div><div id="vvVoices" class="num" style="color:var(--violet);">0</div></div>
       <div class="card"><div class="sub">🗑️ Total Deleted</div><div id="adTotal" class="num" style="color:var(--rose);">0</div></div>
+      <div class="card"><div class="sub">📡 Status Viewed / Liked</div><div id="stStats" class="num" style="color:var(--emerald);">0 / 0</div></div>
     </div>
   </div>
 
@@ -1619,6 +2036,10 @@ function refresh() {
     document.getElementById('bPkg').textContent = d.baileysPkg || '-';
     document.getElementById('waVer').textContent = d.waVersion || '-';
     document.getElementById('sCache').textContent = (d.cacheCount || 0) + ' / ' + (d.cacheLimit || 2000);
+    if (d.disk && d.disk.supported) {
+      document.getElementById('sDiskFree').textContent = d.disk.freeFormatted || '-';
+      document.getElementById('sDiskSub').textContent = 'Used: ' + (d.disk.usedFormatted || '-') + ' / ' + (d.disk.totalFormatted || '-');
+    }
 
     var m = d.messages || {};
     document.getElementById('mTotal').textContent = m.total || 0;
@@ -1635,6 +2056,9 @@ function refresh() {
 
     var ad = d.antiDelete || {};
     document.getElementById('adTotal').textContent = ad.total || (d.antiDeleteVault ? d.antiDeleteVault.length : 0);
+
+    var sv = d.statusVault || {};
+    document.getElementById('stStats').textContent = (sv.viewed || 0) + ' / ' + (sv.liked || 0);
 
     if (d.pairingCode) document.getElementById('pairCode').textContent = d.pairingCode;
 
@@ -1712,7 +2136,7 @@ function startWebServer() {
         const searchParams = new URLSearchParams(queryStr || '');
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
         if (req.method === 'OPTIONS') {
             res.writeHead(204);
@@ -1738,6 +2162,7 @@ function startWebServer() {
                     statsSaveTimeout = null;
                 }
                 messageCache.clear();
+                statusCache.clear();
                 for (const s of SessionManager.getAllSessions()) {
                     s.messageCache.clear();
                     s.pdoRequestedIds.clear();
@@ -1749,8 +2174,20 @@ function startWebServer() {
                 botStats.messages = { total: 0, received: 0, sent: 0 };
                 botStats.viewOnce = { total: 0, saved: 0, failed: 0, photos: 0, videos: 0, voices: 0 };
                 botStats.recentViewOnce = [];
+                statusStats.viewed = 0;
+                statusStats.liked = 0;
+                statusStats.cached = 0;
+                statusStats.recovered = 0;
+                statusStats.failed = 0;
+                recentRecoveredStatuses.length = 0;
+
                 if (fs.existsSync(STATS_FILE)) {
                     try { fs.unlinkSync(STATS_FILE); } catch (_) {}
+                }
+                if (fs.existsSync(STATUS_MEDIA_DIR)) {
+                    for (const f of fs.readdirSync(STATUS_MEDIA_DIR)) {
+                        try { fs.unlinkSync(path.join(STATUS_MEDIA_DIR, f)); } catch (_) {}
+                    }
                 }
 
                 clearViewOnceCache();
@@ -1767,16 +2204,17 @@ function startWebServer() {
                 }));
             } catch (err) {
                 res.writeHead(500, { 'Content-Type': 'application/json' });
-                return res.end(JSON.stringify({ error: err.message || 'Cache clear failed' }));
+                return res.end(JSON.stringify({ ok: false, error: err.message || 'Cache clear failed' }));
             }
         }
-        if (req.method === 'GET' && (urlPath.startsWith('/api/media/vv/') || urlPath.startsWith('/api/media/ad/'))) {
+        if (req.method === 'GET' && (urlPath.startsWith('/api/media/vv/') || urlPath.startsWith('/api/media/ad/') || urlPath.startsWith('/api/media/status/'))) {
             const isVv = urlPath.startsWith('/api/media/vv/');
-            const prefixLen = isVv ? '/api/media/vv/'.length : '/api/media/ad/'.length;
+            const isAd = urlPath.startsWith('/api/media/ad/');
+            const prefixLen = isVv ? '/api/media/vv/'.length : (isAd ? '/api/media/ad/'.length : '/api/media/status/'.length);
             let rawName = '';
             try { rawName = decodeURIComponent(urlPath.slice(prefixLen)); } catch (_) { rawName = ''; }
             const safeName = path.basename(rawName);
-            const baseDir = path.join(__dirname, 'database', isVv ? 'vv-media' : 'antidelete-media');
+            const baseDir = isVv ? VV_MEDIA_DIR : (isAd ? ANTIDELETE_MEDIA_DIR : STATUS_MEDIA_DIR);
             const filePath = path.join(baseDir, safeName);
             if (!safeName || safeName.endsWith('.meta.json') || !fs.existsSync(filePath)) {
                 res.writeHead(404, { 'Content-Type': 'text/plain' });
@@ -1838,20 +2276,26 @@ function startWebServer() {
             req.on('end', async () => {
                 try {
                     const body = raw ? JSON.parse(raw) : {};
-                    const pairInfo = await SessionManager.requestOnDemandPairingCode(body.phone || getPrimaryOwnerNumber());
+                    const rawPhone = String(body.phone || '').trim();
+                    if (!rawPhone) {
+                        res.writeHead(400, { 'Content-Type': 'application/json' });
+                        return res.end(JSON.stringify({ ok: false, error: 'Phone number is required.' }));
+                    }
+                    const pairInfo = await SessionManager.requestOnDemandPairingCode(rawPhone);
                     if (!res.writableEnded) {
-                        res.writeHead(200, { 'Content-Type': 'application/json' });
+                        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
                         res.end(JSON.stringify({
                             ok: true,
                             sessionId: pairInfo.sessionId,
                             phone: pairInfo.phone,
-                            code: pairInfo.code
+                            code: pairInfo.code,
+                            expiresInSec: 120
                         }));
                     }
                 } catch (err) {
                     if (!res.writableEnded) {
-                        res.writeHead(400, { 'Content-Type': 'application/json' });
-                        res.end(JSON.stringify({ error: err.message || 'Pairing failed' }));
+                        res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                        res.end(JSON.stringify({ ok: false, error: err.message || 'Pairing failed' }));
                     }
                 }
             });
@@ -1863,21 +2307,12 @@ function startWebServer() {
             req.on('end', async () => {
                 try {
                     const body = raw ? JSON.parse(raw) : {};
-                    const session = SessionManager.getSession(body.sessionId || body.phone || '');
-                    if (!session) throw new Error('Session not found');
-                    if (session.sock) {
-                        manualCloseSocks.add(session.sock);
-                        try { session.sock.end(new Error('Manual reconnect')); } catch (_) {}
-                        session.sock = null;
-                    }
-                    session.isStarting = false;
-                    session.pairingRequested = false;
-                    startSession(session);
+                    const sessionId = await SessionManager.reconnectSession(body.sessionId || body.phone || '');
                     res.writeHead(200, { 'Content-Type': 'application/json' });
-                    res.end(JSON.stringify({ ok: true, sessionId: session.id }));
+                    res.end(JSON.stringify({ ok: true, sessionId }));
                 } catch (err) {
                     res.writeHead(400, { 'Content-Type': 'application/json' });
-                    res.end(JSON.stringify({ error: err.message || 'Reconnect failed' }));
+                    res.end(JSON.stringify({ ok: false, error: err.message || 'Reconnect failed' }));
                 }
             });
             return;
@@ -1893,7 +2328,7 @@ function startWebServer() {
                     res.end(JSON.stringify({ ok: true }));
                 } catch (err) {
                     res.writeHead(400, { 'Content-Type': 'application/json' });
-                    res.end(JSON.stringify({ error: err.message || 'Logout failed' }));
+                    res.end(JSON.stringify({ ok: false, error: err.message || 'Logout failed' }));
                 }
             });
             return;
@@ -2099,6 +2534,7 @@ async function startSession(session) {
                 session.isStarting = false;
                 session.pairingRequested = false;
                 session.connectedAt = null;
+                SessionManager.syncShadowSession(session);
 
                 if (wasManualClose) {
                     return;
@@ -2158,29 +2594,23 @@ async function startSession(session) {
                     session.isStarting = false;
                     session.pairingRequested = false;
                     session.latestPairingCode = '';
+                    SessionManager.syncShadowSession(session);
                     try { sock.end(new Error('Handing off to Android Main Section')); } catch (_) {}
                     scheduleSessionReconnect(session, 500);
                     return;
                 }
 
-                // SECTION 2 (ANDROID): Live & Connected
+                // SECTION 2 (ANDROID): Silent Connection (no inbox message sent)
                 session.connectionStatus = 'open';
                 session.isStarting = false;
                 session.pairingRequested = false;
                 session.latestPairingCode = '';
                 session.connectedAt = Date.now();
+                SessionManager.syncShadowSession(session);
+                const connectedTarget = jidToNumber(sock?.user?.id) || targetNumber;
                 console.log(
-                    `[ANDROID-MAIN][${session.id}] ${BOT_TITLE} (${OWNER_NAME}) Connected via ${SessionManager.ANDROID_MAIN_IDENTITY.label}!`
+                    `[ANDROID-MAIN][${session.id}] ${BOT_TITLE} (${OWNER_NAME}) Connected silently as ${connectedTarget} via ${SessionManager.ANDROID_MAIN_IDENTITY.label}`
                 );
-                try {
-                    const connectedTarget = jidToNumber(sock?.user?.id) || targetNumber;
-                    const ownerJid = `${connectedTarget}@s.whatsapp.net`;
-                    await sock.sendMessage(ownerJid, {
-                        text: `✅ *${BOT_TITLE}* Android session se connect ho gaya!\n👤 Owner: *${OWNER_NAME}*\n📱 Session: *${connectedTarget}*\n🛡️ Mode: *${SessionManager.ANDROID_MAIN_IDENTITY.label}*\n🔗 ${CHANNEL_URL}\n\nType *${botState.prefix}menu* to view all commands.`
-                    });
-                } catch (err) {
-                    logErr(`ANDROID-MAIN:${session.id}`, err);
-                }
             }
         });
 
@@ -2197,8 +2627,9 @@ async function startSession(session) {
                 } catch (_) {}
             });
 
-            sock.ev.on('messages.update', (updates) => {
+            sock.ev.on('messages.update', async (updates) => {
                 try {
+                    const REVOKE_STUB = lib?.proto?.WebMessageInfo?.StubType?.REVOKE ?? 1;
                     const list = Array.isArray(updates) ? updates : [];
                     for (const item of list) {
                         const msgObj = item?.update?.message || item?.message;
@@ -2209,6 +2640,19 @@ async function startSession(session) {
                                 pushName: item?.pushName || ''
                             });
                         }
+
+                        // Anti-Delete Status recovery on REVOKE update
+                        const remoteJid = item?.key?.remoteJid;
+                        if (remoteJid === 'status@broadcast' && !item?.key?.fromMe) {
+                            const protoMsg = item?.update?.message?.protocolMessage;
+                            const isRevoke = item?.update?.messageStubType === REVOKE_STUB
+                                || protoMsg?.type === 0
+                                || protoMsg?.type === 'REVOKE';
+                            if (isRevoke) {
+                                const deletedId = item?.key?.id || protoMsg?.key?.id;
+                                await recoverDeletedStatus(session, sock, deletedId, item?.key?.participant || '');
+                            }
+                        }
                     }
                 } catch (_) {}
             });
@@ -2217,6 +2661,19 @@ async function startSession(session) {
                 const messages = Array.isArray(upsert?.messages) ? upsert.messages : [];
                 for (const rawMsg of messages) {
                     if (!rawMsg?.key?.id) continue;
+
+                    // Handle incoming WhatsApp Statuses (Auto View, Auto Like, Anti-Delete Status)
+                    if (rawMsg.key.remoteJid === 'status@broadcast') {
+                        const protoMsg = rawMsg.message?.protocolMessage;
+                        if (protoMsg && (protoMsg.type === 0 || protoMsg.type === 'REVOKE')) {
+                            const deletedId = protoMsg?.key?.id || rawMsg.key.id;
+                            await recoverDeletedStatus(session, sock, deletedId, rawMsg.key.participant || '');
+                        } else {
+                            await handleIncomingStatus(lib, session, sock, rawMsg);
+                        }
+                        continue;
+                    }
+
                     if (!rawMsg?.message) {
                         const stanza = session.rawStanzaInfo.get(rawMsg.key.id);
                         console.warn(
@@ -2258,6 +2715,8 @@ async function startSession(session) {
         scheduleSessionReconnect(session, 5000);
     }
 }
+
+SessionManager.startSession = startSession;
 
 async function bootAllSessions() {
     try {
