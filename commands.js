@@ -12,16 +12,19 @@ function safeReq(name, fallback = null) {
   try { return require(name) } catch (_) { return fallback }
 }
 
-let baileys = null
-for (const pkg of [process.env.BAILEYS_PKG, 'shadow-bailys', 'shadow-bailiffs', 'baileys', '@whiskeysockets/baileys'].filter(Boolean)) {
-  try { baileys = require(pkg); if (baileys) break } catch (_) {}
+const CMD_BAILEYS_CANDIDATES = [process.env.BAILEYS_PKG, 'shadow-bailys', 'shadow-bailiffs', 'baileys', '@whiskeysockets/baileys'].filter(Boolean)
+let baileys = global.__BAILEYS_MOD__ || null
+if (!baileys) {
+  for (const pkg of CMD_BAILEYS_CANDIDATES) {
+    try { baileys = require(pkg); if (baileys) break } catch (_) {}
+  }
 }
 baileys = baileys || {}
 
 const { wsIsOpen } = safeReq('./lib/ws-state', {
   wsIsOpen: (ws) => Boolean(ws && (ws.isOpen || ws.readyState === 1))
 })
-const {
+let {
   downloadContentFromMessage,
   getContentType,
   extractMessageContent,
@@ -34,6 +37,41 @@ const {
   generateMessageIDV2,
   decryptMessageNode
 } = baileys
+
+let _cmdBaileysPromise = null
+async function ensureCommandsBaileys() {
+  const apply = (mod) => {
+    const resolved = (mod && !mod.downloadContentFromMessage && mod.default && typeof mod.default === 'object') ? mod.default : mod
+    if (!resolved) return false
+    baileys = resolved
+    downloadContentFromMessage = resolved.downloadContentFromMessage || downloadContentFromMessage
+    getContentType = resolved.getContentType || getContentType
+    extractMessageContent = resolved.extractMessageContent || extractMessageContent
+    areJidsSame = resolved.areJidsSame || areJidsSame
+    proto = resolved.proto || proto
+    aesEncryptGCM = resolved.aesEncryptGCM || aesEncryptGCM
+    hmacSign = resolved.hmacSign || hmacSign
+    jidNormalizedUser = resolved.jidNormalizedUser || jidNormalizedUser
+    getBinaryNodeChild = resolved.getBinaryNodeChild || getBinaryNodeChild
+    generateMessageIDV2 = resolved.generateMessageIDV2 || generateMessageIDV2
+    decryptMessageNode = resolved.decryptMessageNode || decryptMessageNode
+    return Boolean(downloadContentFromMessage && proto)
+  }
+  if (downloadContentFromMessage && proto) return baileys
+  if (global.__BAILEYS_MOD__ && apply(global.__BAILEYS_MOD__)) return baileys
+  if (!_cmdBaileysPromise) {
+    _cmdBaileysPromise = (async () => {
+      for (const pkg of CMD_BAILEYS_CANDIDATES) {
+        try {
+          const mod = await import(pkg)
+          if (apply(mod)) return baileys
+        } catch (_) {}
+      }
+      return baileys
+    })()
+  }
+  return await _cmdBaileysPromise
+}
 const crypto = require('crypto')
 const fs = require('fs')
 const os = require('os')
@@ -178,7 +216,7 @@ async function getBuffer(url) {
 }
 // Upload a buffer to Catbox (free, no key) and return the direct link.
 async function catboxUpload(buffer, filename) {
-  const FormData = require('form-data')
+  let FormData; try { FormData = require('form-data') } catch (_) { FormData = globalThis.FormData }
   const form = new FormData()
   form.append('reqtype', 'fileupload')
   form.append('fileToUpload', buffer, filename || 'file.bin')
@@ -2774,7 +2812,7 @@ cmd('nobg', async (ctx) => {
   const media = await downloadQuoted(ctx)
   if (!media) return ctx.reply(`Usage: image pe reply kar ke ${ctx.prefix}nobg likho.`)
   try {
-    const FormData = require('form-data')
+    let FormData; try { FormData = require('form-data') } catch (_) { FormData = globalThis.FormData }
     const form = new FormData()
     form.append('image_file', media.buffer, 'image.png')
     form.append('size', 'auto')

@@ -1,67 +1,2307 @@
 'use strict';
 
-const CHANNEL_JID = '120363427361642657@newsletter';
+// Baileys package resolution: primary shadow-bailys with fallback to latest Baileys (baileys / @whiskeysockets/baileys)
+const BAILEYS_CANDIDATES = Array.from(
+    new Set(
+        [
+            process.env.BAILEYS_PKG,
+            'shadow-bailys',
+            'baileys',
+            '@whiskeysockets/baileys'
+        ].filter(Boolean)
+    )
+);
 
-let cachedBaileys = null;
+let BAILEYS_PKG = BAILEYS_CANDIDATES[0] || 'shadow-bailys';
+let baileys = null;
+let baileysPromise = null;
+
+function resolveBaileysModule(mod) {
+    if (!mod) return null;
+    if (typeof mod.default === 'function' || typeof mod.makeWASocket === 'function') return mod;
+    if (mod.default && (typeof mod.default.default === 'function' || typeof mod.default.makeWASocket === 'function')) {
+        return mod.default;
+    }
+    return mod;
+}
+
+function getMakeSocketFn(lib) {
+    if (!lib) return null;
+    if (typeof lib.makeWASocket === 'function') return lib.makeWASocket;
+    if (typeof lib.default === 'function') return lib.default;
+    if (lib.default && typeof lib.default.makeWASocket === 'function') return lib.default.makeWASocket;
+    return null;
+}
+
+function tryLoadBaileysSync() {
+    if (baileys) return baileys;
+    for (const pkg of BAILEYS_CANDIDATES) {
+        try {
+            const loaded = resolveBaileysModule(require(pkg));
+            if (loaded && getMakeSocketFn(loaded)) {
+                BAILEYS_PKG = pkg;
+                baileys = loaded;
+                global.__BAILEYS_MOD__ = baileys;
+                return baileys;
+            }
+        } catch (err) {
+            if (err && err.code === 'ERR_REQUIRE_ESM') {
+                continue;
+            }
+        }
+    }
+    return null;
+}
+
+async function ensureBaileysLoaded() {
+    const syncLoaded = tryLoadBaileysSync();
+    if (syncLoaded) return syncLoaded;
+
+    if (!baileysPromise) {
+        baileysPromise = (async () => {
+            for (const pkg of BAILEYS_CANDIDATES) {
+                try {
+                    const mod = resolveBaileysModule(await import(pkg));
+                    if (mod && getMakeSocketFn(mod)) {
+                        BAILEYS_PKG = pkg;
+                        baileys = mod;
+                        global.__BAILEYS_MOD__ = baileys;
+                        return baileys;
+                    }
+                } catch (_) {}
+            }
+            throw new Error(
+                `Failed to load any Baileys package (${BAILEYS_CANDIDATES.join(', ')})`
+            );
+        })();
+    }
+    return await baileysPromise;
+}
+
+tryLoadBaileysSync();
+
+const { Boom } = require('@hapi/boom');
+const P = require('pino');
+const fs = require('fs');
+const path = require('path');
+const http = require('http');
+
+// =====================================================================
+// BOT IDENTITY & CONFIGURATION
+// =====================================================================
+const BOT_TITLE = 'AITMAD MD BOT';
+const OWNER_NAME = 'اعتماد';
+const CHANNEL_URL = 'https://whatsapp.com/c2';
+const DEFAULT_OWNER_NUMBER = '923213512243';
+
+global.BOT_NAME = BOT_TITLE;
+global.OWNER_NAME = OWNER_NAME;
+global.owner = global.owner || DEFAULT_OWNER_NUMBER;
+global.link = global.link || CHANNEL_URL;
+global.prefa = global.prefa || ['.', '!', '#', '/', '@'];
+
+const LEGACY_AUTH_DIR = path.join(__dirname, 'auth_info');
+const PAIR_SESSIONS_DIR = path.join(__dirname, 'pair_sessions');
+const STATE_FILE = path.join(__dirname, 'database', 'bot_state.json');
+const STATS_FILE = path.join(__dirname, 'database', 'bot_stats.json');
+const WEB_PORT = Number(
+    process.env.SERVER_PORT || process.env.PORT || process.env.WEB_PORT || 3000
+);
+const RESET_OLD_SESSION = process.env.RESET_OLD_SESSION === 'true';
+
+// Separate command handler & view-once modules (safe-loaded)
+let installViewOnceCache = () => {};
+let captureViewOnceMessage = () => {};
+let getExternalVvStats = null;
+let listViewOnceVault = () => [];
+let clearViewOnceCache = () => false;
 try {
-  cachedBaileys = require('@whiskeysockets/baileys');
+    const vvMod = require('./vv.js');
+    if (typeof vvMod?.installViewOnceCache === 'function') {
+        installViewOnceCache = vvMod.installViewOnceCache;
+    }
+    if (typeof vvMod?.captureViewOnceMessage === 'function') {
+        captureViewOnceMessage = vvMod.captureViewOnceMessage;
+    }
+    if (typeof vvMod?.getViewOnceStats === 'function') {
+        getExternalVvStats = vvMod.getViewOnceStats;
+    }
+    if (typeof vvMod?.listViewOnceVault === 'function') {
+        listViewOnceVault = vvMod.listViewOnceVault;
+    }
+    if (typeof vvMod?.clearViewOnceCache === 'function') {
+        clearViewOnceCache = vvMod.clearViewOnceCache;
+    }
 } catch (err) {
-  if (!err || err.code !== 'ERR_REQUIRE_ESM') {
-    throw err;
-  }
+    console.warn('[VV-CACHE] vv.js optional load warning:', err?.message || err);
 }
 
-/**
- * Resolve @whiskeysockets/baileys in both CommonJS and ESM environments.
- * @returns {Promise<object>}
- */
-async function loadBaileys() {
-  if (cachedBaileys) return cachedBaileys;
-  const mod = await import('@whiskeysockets/baileys');
-  cachedBaileys = mod?.default && typeof mod.default === 'object' ? { ...mod.default, ...mod } : mod;
-  return cachedBaileys;
+let handleMessage = async () => {};
+let listAntiDeleteVault = () => [];
+let clearAntiDeleteCache = () => false;
+try {
+    handleMessage = require('./commands.js');
+    if (typeof handleMessage?.listAntiDeleteVault === 'function') {
+        listAntiDeleteVault = handleMessage.listAntiDeleteVault;
+    }
+    if (typeof handleMessage?.clearAntiDeleteCache === 'function') {
+        clearAntiDeleteCache = handleMessage.clearAntiDeleteCache;
+    }
+} catch (err) {
+    console.warn('[COMMANDS] commands.js load warning:', err?.message || err);
 }
 
-/**
- * Follow the configured channel only after the account owner has explicitly
- * confirmed the action in the board's UI or command flow.
- *
- * @param {object} socket - A connected Baileys socket.
- * @param {object} options
- * @param {boolean} options.confirmed - Explicit user confirmation.
- * @returns {Promise<string>} Followed channel JID.
- */
-async function followChannelWithConsent(socket, { confirmed = false } = {}) {
-  if (!confirmed) {
-    throw new Error('Channel follow requires explicit user confirmation.');
-  }
-  if (!socket) {
-    throw new Error('A connected Baileys socket is required.');
-  }
+// Shared raw message cache for commands.js / anti-delete compatibility across all sessions
+const messageCache = new Map();
+global.rawMsgCache = messageCache;
+const MAX_CACHE_ITEMS = 500;
+const MAX_GLOBAL_CACHE_ITEMS = 2000;
+const BOT_START_TIME = Date.now();
+let latestWaVersion = [2, 3000, 1023223821];
+const manualCloseSocks = new WeakSet();
 
-  if (typeof socket.newsletterFollow === 'function') {
-    await socket.newsletterFollow(CHANNEL_JID);
-    return CHANNEL_JID;
-  }
-
-  if (typeof socket.newsletterMsg === 'function') {
-    await socket.newsletterMsg(CHANNEL_JID, { type: 'FOLLOW' });
-    return CHANNEL_JID;
-  }
-
-  throw new Error('A connected Baileys socket with newsletter support is required.');
+function createSimpleCacheStore(maxEntries = 1000) {
+    const store = new Map();
+    return {
+        get(key) {
+            return store.get(key);
+        },
+        set(key, val) {
+            if (store.size >= maxEntries) {
+                const oldest = store.keys().next().value;
+                if (oldest !== undefined) store.delete(oldest);
+            }
+            store.set(key, val);
+        },
+        del(key) {
+            store.delete(key);
+        },
+        flushAll() {
+            store.clear();
+        }
+    };
 }
 
-const baseExports =
-  cachedBaileys && typeof cachedBaileys === 'object'
-    ? cachedBaileys
-    : cachedBaileys
-      ? { default: cachedBaileys, makeWASocket: cachedBaileys }
-      : {};
+// Self-healing Signal session recovery scoped to a specific session's isolated authDir
+async function healBrokenSession(session, sock, jidOrSender, wipeCorruptFiles = false) {
+    try {
+        if (!session || !sock || !jidOrSender) return;
+        const raw = String(jidOrSender);
+        const userPart = raw.split('@')[0].split(':')[0].replace(/[^0-9A-Za-z._-]/g, '');
+        if (!userPart) return;
 
-module.exports = {
-  ...baseExports,
-  CHANNEL_JID,
-  loadBaileys,
-  followChannelWithConsent
+        const now = Date.now();
+        const prev = session.lastSessionHealAt.get(userPart) || 0;
+        if (now - prev < 15000) return;
+        session.lastSessionHealAt.set(userPart, now);
+
+        if (wipeCorruptFiles && session.authDir && fs.existsSync(session.authDir)) {
+            const files = fs.readdirSync(session.authDir);
+            const clearedIds = {};
+            let removed = 0;
+            for (const f of files) {
+                if (f.startsWith(`session-${userPart}`) && f.endsWith('.json')) {
+                    const sessionKey = f.slice('session-'.length, -'.json'.length);
+                    clearedIds[sessionKey] = null;
+                    try {
+                        fs.unlinkSync(path.join(session.authDir, f));
+                        removed++;
+                    } catch (_) {}
+                }
+            }
+            if (Object.keys(clearedIds).length > 0 && typeof sock?.authState?.keys?.set === 'function') {
+                try {
+                    await sock.authState.keys.set({ session: clearedIds });
+                } catch (_) {}
+            }
+            if (removed > 0) {
+                console.log(`[SIGNAL-HEAL][${session.id}] Cleared ${removed} stale session file(s) for ${userPart}`);
+            }
+        }
+
+        if (typeof sock.assertSessions === 'function') {
+            await sock.assertSessions([raw], true);
+            console.log(`[SIGNAL-HEAL][${session.id}] Refreshed Signal session for ${raw}`);
+        }
+    } catch (err) {
+        console.warn(`[SIGNAL-HEAL][${session?.id || '?'}] Session refresh warning:`, err?.message || err);
+    }
+}
+
+function createBaileysLogger(session) {
+    const base = P({ level: 'error' });
+    const inspectLogArgs = (args) => {
+        try {
+            const first = args[0];
+            const msg = typeof first === 'string' ? first : (first?.err?.message || first?.msg || '');
+            if (/Over 2000 messages into the future|No matching sessions found|Bad MAC/i.test(String(msg))) {
+                const target = first?.sender || first?.key?.participant || first?.key?.remoteJid || session?.sock?.user?.id;
+                if (target && session?.sock) {
+                    healBrokenSession(session, session.sock, target, true);
+                }
+            }
+        } catch (_) {}
+    };
+    const wrap = (logger) => ({
+        level: logger.level,
+        trace: (...a) => logger.trace(...a),
+        debug: (...a) => logger.debug(...a),
+        info: (...a) => logger.info(...a),
+        warn: (...a) => { inspectLogArgs(a); return logger.warn(...a); },
+        error: (...a) => { inspectLogArgs(a); return logger.error(...a); },
+        fatal: (...a) => { inspectLogArgs(a); return logger.fatal(...a); },
+        child: (bindings) => wrap(logger.child(bindings))
+    });
+    return wrap(base);
+}
+
+const botState = {
+    prefix: '.',
+    isPublic: true,
+    owners: [DEFAULT_OWNER_NUMBER]
 };
+
+const botStats = {
+    messages: {
+        total: 0,
+        received: 0,
+        sent: 0
+    },
+    viewOnce: {
+        total: 0,
+        saved: 0,
+        failed: 0,
+        photos: 0,
+        videos: 0,
+        voices: 0
+    },
+    recentViewOnce: []
+};
+
+function loadBotState() {
+    try {
+        if (!fs.existsSync(STATE_FILE)) return;
+        const raw = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
+        Object.assign(botState, raw);
+        if (!Array.isArray(botState.owners) || !botState.owners.length) {
+            botState.owners = [DEFAULT_OWNER_NUMBER];
+        }
+    } catch (_) {}
+}
+
+function saveBotState() {
+    try {
+        fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
+        fs.writeFileSync(STATE_FILE, JSON.stringify(botState, null, 2));
+    } catch (_) {}
+}
+
+function loadBotStats() {
+    try {
+        if (!fs.existsSync(STATS_FILE)) return;
+        const raw = JSON.parse(fs.readFileSync(STATS_FILE, 'utf8'));
+        if (raw?.messages) Object.assign(botStats.messages, raw.messages);
+        if (raw?.viewOnce) Object.assign(botStats.viewOnce, raw.viewOnce);
+        if (Array.isArray(raw?.recentViewOnce)) {
+            botStats.recentViewOnce = raw.recentViewOnce.slice(0, 25);
+        }
+    } catch (_) {}
+}
+
+let statsSaveTimeout = null;
+function scheduleSaveBotStats() {
+    if (statsSaveTimeout) return;
+    statsSaveTimeout = setTimeout(() => {
+        statsSaveTimeout = null;
+        try {
+            fs.mkdirSync(path.dirname(STATS_FILE), { recursive: true });
+            fs.writeFileSync(STATS_FILE, JSON.stringify(botStats, null, 2));
+        } catch (_) {}
+    }, 1500);
+}
+
+loadBotState();
+loadBotStats();
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function logErr(tag, err) {
+    console.error(`[${tag}]`, err?.message || err);
+}
+
+function normalizePhone(raw, fallback = DEFAULT_OWNER_NUMBER) {
+    let digits = String(raw || '').replace(/[^0-9]/g, '');
+    if (!digits) digits = String(fallback || '').replace(/[^0-9]/g, '');
+    if (digits.startsWith('0') && digits.length === 11) {
+        return '92' + digits.slice(1);
+    }
+    if (digits.length === 10 && digits.startsWith('3')) {
+        return '92' + digits;
+    }
+    return digits;
+}
+
+function sanitizeSessionId(rawId) {
+    return String(rawId || '').replace(/[^0-9A-Za-z._-]/g, '');
+}
+
+function getPrimaryOwnerNumber() {
+    if (Array.isArray(botState.owners) && botState.owners.length > 0) {
+        const cleaned = normalizePhone(botState.owners[0], DEFAULT_OWNER_NUMBER);
+        if (cleaned) return cleaned;
+    }
+    return DEFAULT_OWNER_NUMBER;
+}
+
+function jidToNumber(jid = '') {
+    return String(jid || '').split('@')[0].split(':')[0].replace(/[^0-9]/g, '');
+}
+
+function formatDetailedUptime(ms) {
+    const totalSec = Math.max(0, Math.floor(ms / 1000));
+    const days = Math.floor(totalSec / 86400);
+    const hrs = Math.floor((totalSec % 86400) / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    return `${days}d ${hrs}h ${mins}m ${secs}s`;
+}
+
+// =====================================================================
+// MULTI-SESSION MANAGER
+// SECTION 1: PAIRING SECTION (Unregistered Only -> Ubuntu/Chrome Pairing)
+// SECTION 2: ANDROID SECTION (Registered Only -> Connected + VV)
+// =====================================================================
+const SessionManager = (() => {
+    const LATEST_CHROME_VERSION = '136.0.7103.93';
+
+    const CHROME_PAIRING_IDENTITY = {
+        section: 'CHROME_PAIR',
+        platform: 'Ubuntu',
+        osName: 'Ubuntu Linux',
+        osVersion: '20.0.04',
+        clientName: 'Google Chrome',
+        clientVersion: LATEST_CHROME_VERSION,
+        browser: ['Ubuntu', 'Chrome', '20.0.04'],
+        label: 'Section 1: Chrome Pairing (Ubuntu/Chrome)'
+    };
+
+    const ANDROID_MAIN_IDENTITY = {
+        section: 'ANDROID',
+        platform: 'Android',
+        osName: 'Android',
+        osVersion: '14',
+        clientName: 'Google Chrome',
+        clientVersion: LATEST_CHROME_VERSION,
+        browser: ['Android', 'Chrome', LATEST_CHROME_VERSION],
+        label: `Section 2: Android Main (${LATEST_CHROME_VERSION})`
+    };
+
+    // Map<sessionId, SessionInstance>
+    const sessions = new Map();
+
+    function createSessionInstance(rawSessionId) {
+        const cleanId = sanitizeSessionId(normalizePhone(rawSessionId, rawSessionId));
+        if (!cleanId) {
+            throw new Error('Invalid session ID / phone number.');
+        }
+        if (sessions.has(cleanId)) {
+            return sessions.get(cleanId);
+        }
+
+        const authDir = path.join(PAIR_SESSIONS_DIR, cleanId);
+        const instance = {
+            id: cleanId,
+            phone: cleanId,
+            authDir,
+            sock: null,
+            connectionStatus: 'idle',
+            currentSessionSection: isSessionRegistered(null, authDir) ? 'ANDROID' : 'CHROME_PAIR',
+            latestPairingCode: '',
+            isStarting: false,
+            pairingRequested: false,
+            reconnectTimer: null,
+            consecutive401Count: 0,
+            pendingPairWaiter: null,
+            connectedAt: null,
+            pdoRequestedIds: new Set(),
+            lastSessionHealAt: new Map(),
+            rawStanzaInfo: new Map(),
+            messageCache: new Map(),
+            msgRetryCounterCache: createSimpleCacheStore(1000),
+            stats: {
+                messages: { total: 0, received: 0, sent: 0 }
+            }
+        };
+
+        sessions.set(cleanId, instance);
+        return instance;
+    }
+
+    function getSession(sessionId) {
+        const cleanId = sanitizeSessionId(normalizePhone(sessionId, sessionId));
+        return sessions.get(cleanId) || null;
+    }
+
+    function getAllSessions() {
+        return Array.from(sessions.values());
+    }
+
+    function getActiveIdentity(sectionMode = 'CHROME_PAIR') {
+        return sectionMode === 'ANDROID'
+            ? ANDROID_MAIN_IDENTITY
+            : CHROME_PAIRING_IDENTITY;
+    }
+
+    // Section 1: Standard Baileys Ubuntu/Chrome tuple (most reliable for WhatsApp pairing codes)
+    function resolvePairingBrowser(baileysModule) {
+        if (typeof baileysModule?.Browsers?.ubuntu === 'function') {
+            try {
+                const tuple = baileysModule.Browsers.ubuntu('Chrome');
+                if (Array.isArray(tuple) && tuple.length === 3) return tuple;
+            } catch (_) {}
+        }
+        if (typeof baileysModule?.Browsers?.macOS === 'function') {
+            try {
+                const tuple = baileysModule.Browsers.macOS('Chrome');
+                if (Array.isArray(tuple) && tuple.length === 3) return tuple;
+            } catch (_) {}
+        }
+        return CHROME_PAIRING_IDENTITY.browser;
+    }
+
+    // Section 2: Android Chrome tuple (used after pairing for VV & main bot; NEVER pairs)
+    function resolveAndroidMainBrowser(baileysModule) {
+        if (typeof baileysModule?.Browsers?.android === 'function') {
+            try {
+                const tuple = baileysModule.Browsers.android('Chrome');
+                if (Array.isArray(tuple) && tuple.length === 3) return tuple;
+            } catch (_) {}
+        }
+        return ANDROID_MAIN_IDENTITY.browser;
+    }
+
+    function isSessionRegistered(state, authDir = null) {
+        if (state?.creds?.registered) return true;
+        if (!authDir) return false;
+        try {
+            const credsPath = path.join(authDir, 'creds.json');
+            if (fs.existsSync(credsPath)) {
+                const data = JSON.parse(fs.readFileSync(credsPath, 'utf8'));
+                return Boolean(data?.registered);
+            }
+        } catch (_) {}
+        return false;
+    }
+
+    async function resolveLatestWaVersion(baileysModule) {
+        if (typeof baileysModule?.fetchLatestBaileysVersion === 'function') {
+            try {
+                const fetched = await baileysModule.fetchLatestBaileysVersion();
+                if (Array.isArray(fetched?.version) && fetched.version.length === 3) {
+                    latestWaVersion = fetched.version;
+                    return fetched;
+                }
+            } catch (_) {}
+        }
+        if (typeof baileysModule?.fetchLatestWaWebVersion === 'function') {
+            try {
+                const live = await baileysModule.fetchLatestWaWebVersion({});
+                if (Array.isArray(live?.version) && live.version.length === 3) {
+                    latestWaVersion = live.version;
+                    return live;
+                }
+            } catch (_) {}
+        }
+        return { version: latestWaVersion, isLatest: false };
+    }
+
+    function buildAuthConfig(baileysModule, state, sectionMode) {
+        // During Section 1 (CHROME_PAIR), write keys directly without cache lag
+        if (sectionMode === 'CHROME_PAIR') {
+            return state;
+        }
+        if (
+            typeof baileysModule?.makeCacheableSignalKeyStore === 'function' &&
+            state?.creds &&
+            state?.keys
+        ) {
+            return {
+                creds: state.creds,
+                keys: baileysModule.makeCacheableSignalKeyStore(state.keys, P({ level: 'silent' }))
+            };
+        }
+        return state;
+    }
+
+    function getSocketConfig(baileysModule, version, authConfig, getMessageFn, sectionMode, markOnline = true, session = null) {
+        const logger = createBaileysLogger(session);
+        if (sectionMode === 'CHROME_PAIR') {
+            const pairBrowser = resolvePairingBrowser(baileysModule);
+            return {
+                version,
+                auth: authConfig,
+                logger,
+                printQRInTerminal: false,
+                browser: pairBrowser,
+                markOnlineOnConnect: false,
+                syncFullHistory: false,
+                generateHighQualityLinkPreview: false,
+                connectTimeoutMs: 60000,
+                defaultQueryTimeoutMs: 60000,
+                keepAliveIntervalMs: 20000
+            };
+        }
+
+        return {
+            version,
+            auth: authConfig,
+            logger,
+            printQRInTerminal: false,
+            browser: resolveAndroidMainBrowser(baileysModule),
+            markOnlineOnConnect: Boolean(markOnline),
+            emitOwnEvents: true,
+            syncFullHistory: false,
+            generateHighQualityLinkPreview: false,
+            connectTimeoutMs: 60000,
+            defaultQueryTimeoutMs: 60000,
+            keepAliveIntervalMs: 20000,
+            retryRequestDelayMs: 500,
+            msgRetryCounterCache: session ? session.msgRetryCounterCache : createSimpleCacheStore(1000),
+            getMessage: getMessageFn
+        };
+    }
+
+    function ensureSessionDirs(session = null) {
+        try {
+            if (!fs.existsSync(PAIR_SESSIONS_DIR)) {
+                fs.mkdirSync(PAIR_SESSIONS_DIR, { recursive: true });
+            }
+            if (session?.authDir && !fs.existsSync(session.authDir)) {
+                fs.mkdirSync(session.authDir, { recursive: true });
+            }
+        } catch (err) {
+            console.error('[SESSION] Failed creating session directories:', err?.message || err);
+        }
+    }
+
+    function wipeSessionAuthDir(session) {
+        try {
+            if (session?.authDir && fs.existsSync(session.authDir)) {
+                fs.rmSync(session.authDir, { recursive: true, force: true });
+            }
+            ensureSessionDirs(session);
+            return true;
+        } catch (err) {
+            console.error(`[SESSION][${session?.id || '?'}] Failed wiping auth dir:`, err?.message || err);
+            return false;
+        }
+    }
+
+    function resetStaleSessionIfEnabled() {
+        if (!RESET_OLD_SESSION) return false;
+        try {
+            if (fs.existsSync(LEGACY_AUTH_DIR)) {
+                fs.rmSync(LEGACY_AUTH_DIR, { recursive: true, force: true });
+            }
+            if (fs.existsSync(PAIR_SESSIONS_DIR)) {
+                fs.rmSync(PAIR_SESSIONS_DIR, { recursive: true, force: true });
+            }
+            ensureSessionDirs();
+            console.log('[SESSION] RESET_OLD_SESSION=true -> Wiped stale session directories.');
+            return true;
+        } catch (err) {
+            console.error('[SESSION] Session reset failed:', err?.message || err);
+            return false;
+        }
+    }
+
+    // Migrate legacy single-session auth_info into pair_sessions/<phone> if present and registered
+    function migrateLegacyAuthIfPresent() {
+        try {
+            const legacyCredsPath = path.join(LEGACY_AUTH_DIR, 'creds.json');
+            if (!fs.existsSync(legacyCredsPath)) return;
+            const creds = JSON.parse(fs.readFileSync(legacyCredsPath, 'utf8'));
+            if (!creds?.registered) return;
+
+            const legacyId = sanitizeSessionId(
+                jidToNumber(creds?.me?.id || '') || getPrimaryOwnerNumber()
+            );
+            if (!legacyId) return;
+
+            const targetDir = path.join(PAIR_SESSIONS_DIR, legacyId);
+            if (!fs.existsSync(path.join(targetDir, 'creds.json'))) {
+                fs.mkdirSync(targetDir, { recursive: true });
+                fs.cpSync(LEGACY_AUTH_DIR, targetDir, { recursive: true });
+                console.log(`[SESSION] Migrated legacy auth_info -> pair_sessions/${legacyId}`);
+            }
+        } catch (err) {
+            console.warn('[SESSION] Legacy auth migration warning:', err?.message || err);
+        }
+    }
+
+    function discoverStoredSessionIds() {
+        ensureSessionDirs();
+        migrateLegacyAuthIfPresent();
+        const ids = [];
+        try {
+            const entries = fs.readdirSync(PAIR_SESSIONS_DIR, { withFileTypes: true });
+            for (const entry of entries) {
+                if (!entry.isDirectory()) continue;
+                const dirPath = path.join(PAIR_SESSIONS_DIR, entry.name);
+                if (isSessionRegistered(null, dirPath)) {
+                    ids.push(entry.name);
+                }
+            }
+        } catch (err) {
+            console.error('[SESSION] Failed scanning pair_sessions:', err?.message || err);
+        }
+        return ids;
+    }
+
+    function getSessionStats(session) {
+        const active = getActiveIdentity(session?.currentSessionSection || 'CHROME_PAIR');
+        const authFiles = session?.authDir && fs.existsSync(session.authDir)
+            ? fs.readdirSync(session.authDir).length
+            : 0;
+        const pairFolders = fs.existsSync(PAIR_SESSIONS_DIR)
+            ? fs.readdirSync(PAIR_SESSIONS_DIR).length
+            : 0;
+        const registered = isSessionRegistered(null, session?.authDir);
+        return {
+            sessionId: session?.id || '',
+            phone: session?.phone || '',
+            connectedNumber: session?.sock?.user?.id ? jidToNumber(session.sock.user.id) : '',
+            section: active.section,
+            platform: active.platform,
+            osName: active.osName,
+            osVersion: active.osVersion,
+            clientName: active.clientName,
+            clientVersion: active.clientVersion,
+            browser: active.browser,
+            label: active.label,
+            registered,
+            authFiles,
+            pairFolders,
+            status: session?.connectionStatus || 'idle',
+            pairingCode: session?.latestPairingCode || '',
+            cacheCount: session?.messageCache ? session.messageCache.size : 0,
+            uptime: session?.connectedAt ? formatDetailedUptime(Date.now() - session.connectedAt) : '-',
+            messages: session?.stats?.messages ? { ...session.stats.messages } : { total: 0, received: 0, sent: 0 }
+        };
+    }
+
+    async function resolveInitialTargetNumber(overrideNumber) {
+        const ownerDefault = getPrimaryOwnerNumber();
+        const targetNumber = normalizePhone(overrideNumber || process.env.PAIR_NUMBER || '', '');
+        return targetNumber || ownerDefault;
+    }
+
+    // Only allowed inside Section 1 (CHROME_PAIR) — never called in ANDROID section
+    async function requestPrimaryPairingCode(session, sock, targetNumber) {
+        if (session.currentSessionSection !== 'CHROME_PAIR') {
+            throw new Error('Pairing is disabled in Android Main Section.');
+        }
+        const cleanNumber = normalizePhone(targetNumber, session.phone).replace(/[^0-9]/g, '');
+        if (!cleanNumber || cleanNumber.length < 10) {
+            throw new Error('Invalid phone number for pairing.');
+        }
+        if (sock?.authState?.creds?.registered) {
+            throw new Error('Session is already registered.');
+        }
+        console.log(`[CHROME-PAIR][${session.id}] Requesting pairing code for ${cleanNumber} (WA ${latestWaVersion.join('.')})...`);
+        const rawCode = await sock.requestPairingCode(cleanNumber);
+        const formatted = String(rawCode || '').trim();
+        if (!formatted) {
+            throw new Error('Empty pairing code returned by WhatsApp servers.');
+        }
+        session.phone = cleanNumber;
+        session.latestPairingCode = formatted;
+        console.log('====================================================');
+        console.log(`[CHROME-PAIR][${session.id}] Owner Pairing Code (${cleanNumber}): ${formatted}`);
+        console.log('====================================================');
+        return { sessionId: session.id, phone: cleanNumber, code: formatted };
+    }
+
+    // Creates/uses an isolated session for `rawPhone` in Section 1 (CHROME_PAIR)
+    // WITHOUT closing or logging out any other active/paired sessions.
+    async function requestOnDemandPairingCode(rawPhone) {
+        const target = normalizePhone(rawPhone || getPrimaryOwnerNumber(), '');
+        if (!target || target.length < 10) {
+            throw new Error('Valid phone number likhein (e.g. 923213512243)');
+        }
+
+        const session = createSessionInstance(target);
+
+        if (session.pendingPairWaiter) {
+            try {
+                clearTimeout(session.pendingPairWaiter.timer);
+                session.pendingPairWaiter.reject(new Error('Superseded by a new pairing request'));
+            } catch (_) {}
+            session.pendingPairWaiter = null;
+        }
+
+        if (session.reconnectTimer) {
+            clearTimeout(session.reconnectTimer);
+            session.reconnectTimer = null;
+        }
+
+        if (session.sock) {
+            manualCloseSocks.add(session.sock);
+            try { session.sock.end(new Error('Switching this session to Pairing Section')); } catch (_) {}
+            session.sock = null;
+        }
+
+        wipeSessionAuthDir(session);
+        session.isStarting = false;
+        session.pairingRequested = false;
+        session.currentSessionSection = 'CHROME_PAIR';
+        session.latestPairingCode = '';
+        session.phone = target;
+        session.connectedAt = null;
+        session.consecutive401Count = 0;
+        session.connectionStatus = 'connecting';
+
+        console.log(`[CHROME-PAIR][${session.id}] Starting isolated Section 1 (Pairing) for ${target}...`);
+
+        return await new Promise((resolve, reject) => {
+            const timer = setTimeout(() => {
+                if (session.pendingPairWaiter && session.pendingPairWaiter.timer === timer) {
+                    session.pendingPairWaiter = null;
+                    reject(new Error('Pairing code timeout — dobara try karein'));
+                }
+            }, 30000);
+
+            session.pendingPairWaiter = {
+                timer,
+                resolve: (info) => {
+                    clearTimeout(timer);
+                    session.pendingPairWaiter = null;
+                    resolve(info);
+                },
+                reject: (err) => {
+                    clearTimeout(timer);
+                    session.pendingPairWaiter = null;
+                    reject(err);
+                }
+            };
+
+            startSession(session);
+        });
+    }
+
+    async function logoutAndRemoveSession(rawSessionId) {
+        const session = getSession(rawSessionId);
+        if (!session) {
+            throw new Error('Session not found.');
+        }
+
+        if (session.pendingPairWaiter) {
+            try {
+                clearTimeout(session.pendingPairWaiter.timer);
+                session.pendingPairWaiter.reject(new Error('Session logged out'));
+            } catch (_) {}
+            session.pendingPairWaiter = null;
+        }
+
+        if (session.reconnectTimer) {
+            clearTimeout(session.reconnectTimer);
+            session.reconnectTimer = null;
+        }
+
+        if (session.sock) {
+            manualCloseSocks.add(session.sock);
+            try {
+                if (typeof session.sock.logout === 'function') {
+                    await session.sock.logout().catch(() => {});
+                }
+            } catch (_) {}
+            try { session.sock.end(new Error('Session removed by user')); } catch (_) {}
+            session.sock = null;
+        }
+
+        session.isStarting = false;
+        session.pairingRequested = false;
+        session.connectionStatus = 'close';
+        session.latestPairingCode = '';
+
+        try {
+            if (session.authDir && fs.existsSync(session.authDir)) {
+                fs.rmSync(session.authDir, { recursive: true, force: true });
+            }
+        } catch (err) {
+            console.warn(`[SESSION][${session.id}] Auth dir removal warning:`, err?.message || err);
+        }
+
+        sessions.delete(session.id);
+        return true;
+    }
+
+    return {
+        CHROME_PAIRING_IDENTITY,
+        ANDROID_MAIN_IDENTITY,
+        createSessionInstance,
+        getSession,
+        getAllSessions,
+        getActiveIdentity,
+        isSessionRegistered,
+        resolveLatestWaVersion,
+        buildAuthConfig,
+        getSocketConfig,
+        ensureSessionDirs,
+        wipeSessionAuthDir,
+        resetStaleSessionIfEnabled,
+        discoverStoredSessionIds,
+        getSessionStats,
+        resolveInitialTargetNumber,
+        requestPrimaryPairingCode,
+        requestOnDemandPairingCode,
+        logoutAndRemoveSession
+    };
+})();
+
+// =====================================================================
+// VIEW-ONCE & MESSAGE STATS TRACKER
+// =====================================================================
+function inspectViewOnceMessage(rawMsg) {
+    if (!rawMsg?.message) return null;
+
+    let current = rawMsg.message;
+    let isViewOnce = false;
+    let guard = 0;
+
+    while (current && typeof current === 'object' && guard < 12) {
+        guard++;
+        if (current.viewOnceMessage?.message) {
+            isViewOnce = true;
+            current = current.viewOnceMessage.message;
+            continue;
+        }
+        if (current.viewOnceMessageV2?.message) {
+            isViewOnce = true;
+            current = current.viewOnceMessageV2.message;
+            continue;
+        }
+        if (current.viewOnceMessageV2Extension?.message) {
+            isViewOnce = true;
+            current = current.viewOnceMessageV2Extension.message;
+            continue;
+        }
+        if (current.ephemeralMessage?.message) {
+            current = current.ephemeralMessage.message;
+            continue;
+        }
+        if (current.deviceSentMessage?.message) {
+            current = current.deviceSentMessage.message;
+            continue;
+        }
+        if (current.editedMessage?.message?.protocolMessage?.editedMessage) {
+            current = current.editedMessage.message.protocolMessage.editedMessage;
+            continue;
+        }
+        if (current.editedMessage?.message) {
+            current = current.editedMessage.message;
+            continue;
+        }
+        if (current.associatedChildMessage?.message) {
+            current = current.associatedChildMessage.message;
+            continue;
+        }
+        if (current.botInvokeMessage?.message) {
+            current = current.botInvokeMessage.message;
+            continue;
+        }
+        if (current.groupStatusMentionMessage?.message) {
+            current = current.groupStatusMentionMessage.message;
+            continue;
+        }
+        if (current.futureProofMessage?.message) {
+            current = current.futureProofMessage.message;
+            continue;
+        }
+        if (current.documentWithCaptionMessage?.message) {
+            current = current.documentWithCaptionMessage.message;
+            continue;
+        }
+        break;
+    }
+
+    if (!current || typeof current !== 'object') return null;
+
+    let mediaType = null;
+    let mediaNode = null;
+
+    if (current.imageMessage) {
+        mediaNode = current.imageMessage;
+        mediaType = 'photo';
+        if (mediaNode.viewOnce) isViewOnce = true;
+    } else if (current.videoMessage || current.ptvMessage) {
+        mediaNode = current.videoMessage || current.ptvMessage;
+        mediaType = 'video';
+        if (mediaNode.viewOnce) isViewOnce = true;
+    } else if (current.audioMessage) {
+        mediaNode = current.audioMessage;
+        mediaType = 'voice';
+        if (mediaNode.viewOnce) isViewOnce = true;
+    }
+
+    if (!isViewOnce || !mediaType) return null;
+
+    const hasMediaPayload = Boolean(
+        mediaNode?.mediaKey || mediaNode?.url || mediaNode?.directPath
+    );
+
+    return {
+        mediaType,
+        saved: hasMediaPayload
+    };
+}
+
+function recordMessageStats(rawMsg, session = null) {
+    if (!rawMsg?.key?.id || !rawMsg?.message) return;
+
+    botStats.messages.total += 1;
+    if (session?.stats?.messages) session.stats.messages.total += 1;
+
+    if (rawMsg.key.fromMe) {
+        botStats.messages.sent += 1;
+        if (session?.stats?.messages) session.stats.messages.sent += 1;
+    } else {
+        botStats.messages.received += 1;
+        if (session?.stats?.messages) session.stats.messages.received += 1;
+    }
+
+    const vvInfo = inspectViewOnceMessage(rawMsg);
+    if (vvInfo) {
+        botStats.viewOnce.total += 1;
+        if (vvInfo.mediaType === 'photo') botStats.viewOnce.photos += 1;
+        else if (vvInfo.mediaType === 'video') botStats.viewOnce.videos += 1;
+        else if (vvInfo.mediaType === 'voice') botStats.viewOnce.voices += 1;
+
+        if (vvInfo.saved) {
+            botStats.viewOnce.saved += 1;
+        } else {
+            botStats.viewOnce.failed += 1;
+        }
+
+        const senderNum = jidToNumber(
+            rawMsg.key.fromMe
+                ? (session?.sock?.user?.id || session?.phone || '')
+                : (rawMsg.key.participant || rawMsg.key.remoteJid || '')
+        );
+
+        botStats.recentViewOnce.unshift({
+            id: rawMsg.key.id,
+            sessionId: session?.id || '',
+            sender: rawMsg.pushName || senderNum || 'Unknown',
+            chatType: String(rawMsg.key.remoteJid || '').endsWith('@g.us') ? 'Group' : 'Private',
+            mediaType: vvInfo.mediaType,
+            status: vvInfo.saved ? 'Saved' : 'Not Saved',
+            time: new Date().toISOString()
+        });
+        if (botStats.recentViewOnce.length > 25) {
+            botStats.recentViewOnce.length = 25;
+        }
+    }
+
+    scheduleSaveBotStats();
+}
+
+function getCombinedStatsPayload(requestedSessionId = '') {
+    let externalVv = null;
+    if (typeof getExternalVvStats === 'function') {
+        try {
+            externalVv = getExternalVvStats();
+        } catch (_) {}
+    }
+
+    let vvVault = [];
+    try {
+        vvVault = listViewOnceVault();
+    } catch (_) { vvVault = []; }
+
+    const vvMap = new Map();
+    for (const item of vvVault) {
+        if (item?.id) vvMap.set(item.id, item);
+    }
+    for (const r of (botStats.recentViewOnce || [])) {
+        if (r?.id && !vvMap.has(r.id)) {
+            vvMap.set(r.id, {
+                id: r.id,
+                sessionId: r.sessionId || '',
+                sender: r.sender || 'Unknown',
+                chatType: r.chatType || 'Private',
+                direction: r.direction || 'incoming',
+                mediaType: r.mediaType || 'photo',
+                caption: '',
+                time: r.time ? new Date(r.time).getTime() : Date.now(),
+                mediaUrl: '',
+                downloadUrl: '',
+                status: r.status || 'Not Saved'
+            });
+        }
+    }
+    const mergedVvVault = Array.from(vvMap.values()).sort((a, b) => (b.time || 0) - (a.time || 0));
+
+    let adVault = [];
+    try {
+        adVault = listAntiDeleteVault();
+    } catch (_) { adVault = []; }
+
+    const adStats = global.antiDeleteStats || {
+        total: adVault.length,
+        text: 0,
+        photo: 0,
+        video: 0,
+        voice: 0,
+        document: 0,
+        sticker: 0
+    };
+
+    const realSaved = externalVv?.stats?.saved;
+    const realFailed = externalVv?.stats?.failed;
+
+    const allSessions = SessionManager.getAllSessions();
+    const sessionSummaries = allSessions.map((s) => SessionManager.getSessionStats(s));
+    const activeCount = sessionSummaries.filter((s) => s.status === 'open').length;
+
+    let focusSession = requestedSessionId ? SessionManager.getSession(requestedSessionId) : null;
+    if (!focusSession) {
+        focusSession =
+            allSessions.find((s) => s.connectionStatus === 'open') ||
+            allSessions.find((s) => s.latestPairingCode) ||
+            allSessions[0] ||
+            null;
+    }
+
+    const focusStats = focusSession
+        ? SessionManager.getSessionStats(focusSession)
+        : {
+            sessionId: '',
+            phone: getPrimaryOwnerNumber(),
+            connectedNumber: '',
+            section: 'CHROME_PAIR',
+            label: SessionManager.CHROME_PAIRING_IDENTITY.label,
+            browser: SessionManager.CHROME_PAIRING_IDENTITY.browser,
+            registered: false,
+            authFiles: 0,
+            pairFolders: sessionSummaries.length,
+            status: 'idle',
+            pairingCode: ''
+        };
+
+    return {
+        botTitle: BOT_TITLE,
+        ownerName: OWNER_NAME,
+        baileysPkg: BAILEYS_PKG,
+        waVersion: latestWaVersion.join('.'),
+        totalSessions: sessionSummaries.length,
+        activeSessions: activeCount,
+        primarySessionId: focusStats.sessionId,
+        sessions: sessionSummaries,
+        sessionSection: focusStats.section,
+        sessionType: focusStats.label,
+        sessionStats: focusStats,
+        browser: focusStats.browser,
+        connectionStatus: focusStats.status,
+        connectedNumber: focusStats.connectedNumber,
+        pairingCode: focusStats.pairingCode,
+        pairingNumber: focusStats.phone || getPrimaryOwnerNumber(),
+        uptime: formatDetailedUptime(Date.now() - BOT_START_TIME),
+        ramMB: Number((process.memoryUsage().heapUsed / 1024 / 1024).toFixed(1)),
+        cacheCount: messageCache.size,
+        cacheLimit: MAX_GLOBAL_CACHE_ITEMS,
+        messages: { ...botStats.messages },
+        viewOnce: {
+            ...botStats.viewOnce,
+            saved: typeof realSaved === 'number' ? realSaved : botStats.viewOnce.saved,
+            failed: typeof realFailed === 'number' ? realFailed : botStats.viewOnce.failed,
+            diskFiles: externalVv?.totalFiles ?? null,
+            externalCacheCount: externalVv?.cachedCount ?? null
+        },
+        antiDelete: { ...adStats },
+        recentViewOnce: botStats.recentViewOnce.slice(0, 15),
+        viewOnceVault: mergedVvVault,
+        antiDeleteVault: adVault
+    };
+}
+
+// =====================================================================
+// SMSG NORMALIZER FOR commands.js & vv.js
+// =====================================================================
+function getContentTypeSafe(lib, msgObj) {
+    if (!msgObj || typeof msgObj !== 'object') return undefined;
+    if (typeof lib?.getContentType === 'function') {
+        try { return lib.getContentType(msgObj); } catch (_) {}
+    }
+    const keys = Object.keys(msgObj);
+    return (
+        keys.find((k) => (k === 'conversation' || k.endsWith('Message')) && k !== 'senderKeyDistributionMessage' && k !== 'messageContextInfo') ||
+        keys.find((k) => k !== 'messageContextInfo' && k !== 'senderKeyDistributionMessage' && k !== 'messageSecret')
+    );
+}
+
+function unwrapForContext(msgObj) {
+    let m = msgObj || null;
+    let guard = 0;
+    while (m && typeof m === 'object' && guard < 12) {
+        guard++;
+        if (m.deviceSentMessage?.message) { m = m.deviceSentMessage.message; continue; }
+        if (m.ephemeralMessage?.message) { m = m.ephemeralMessage.message; continue; }
+        if (m.viewOnceMessage?.message) { m = m.viewOnceMessage.message; continue; }
+        if (m.viewOnceMessageV2?.message) { m = m.viewOnceMessageV2.message; continue; }
+        if (m.viewOnceMessageV2Extension?.message) { m = m.viewOnceMessageV2Extension.message; continue; }
+        if (m.editedMessage?.message?.protocolMessage?.editedMessage) { m = m.editedMessage.message.protocolMessage.editedMessage; continue; }
+        if (m.editedMessage?.message) { m = m.editedMessage.message; continue; }
+        if (m.associatedChildMessage?.message) { m = m.associatedChildMessage.message; continue; }
+        if (m.botInvokeMessage?.message) { m = m.botInvokeMessage.message; continue; }
+        if (m.groupStatusMentionMessage?.message) { m = m.groupStatusMentionMessage.message; continue; }
+        if (m.futureProofMessage?.message) { m = m.futureProofMessage.message; continue; }
+        if (m.documentWithCaptionMessage?.message) { m = m.documentWithCaptionMessage.message; continue; }
+        break;
+    }
+    return m;
+}
+
+function normalizeMessage(lib, rawMsg, sock = null, sessionCache = null) {
+    if (!rawMsg?.key) return null;
+    const chat = rawMsg.key.remoteJid || '';
+    const isGroup = chat.endsWith('@g.us');
+    const ownJid = sock?.user?.id || '';
+    const sender = rawMsg.key.fromMe
+        ? ownJid
+        : (rawMsg.key.participant || rawMsg.participant || chat);
+
+    const mtype = getContentTypeSafe(lib, rawMsg.message);
+    const unwrapped = unwrapForContext(rawMsg.message);
+    const uType = getContentTypeSafe(lib, unwrapped);
+    const activeNode = (uType && unwrapped?.[uType]) || (mtype && rawMsg.message?.[mtype]) || null;
+    const contextInfo = activeNode?.contextInfo || rawMsg.message?.extendedTextMessage?.contextInfo || null;
+    const mentionedJid = Array.isArray(contextInfo?.mentionedJid) ? contextInfo.mentionedJid : [];
+
+    const lookupCached = (id) => {
+        if (!id) return null;
+        return (sessionCache && sessionCache.get(id)) || messageCache.get(id) || null;
+    };
+
+    const fetchQuotedObj = async () => {
+        const qId = contextInfo?.stanzaId;
+        if (!qId) return null;
+        const cached = lookupCached(qId);
+        if (cached?.rawMessage) {
+            return {
+                key: {
+                    remoteJid: contextInfo?.remoteJid || chat,
+                    id: qId,
+                    participant: contextInfo?.participant
+                },
+                message: cached.rawMessage
+            };
+        }
+        if (contextInfo?.quotedMessage) {
+            return {
+                key: {
+                    remoteJid: contextInfo?.remoteJid || chat,
+                    id: qId,
+                    participant: contextInfo?.participant
+                },
+                message: contextInfo.quotedMessage
+            };
+        }
+        return null;
+    };
+
+    let quoted = null;
+    if (contextInfo?.quotedMessage) {
+        const qMsg = contextInfo.quotedMessage;
+        const qUnwrapped = unwrapForContext(qMsg);
+        const qMtype = getContentTypeSafe(lib, qMsg) || getContentTypeSafe(lib, qUnwrapped);
+        const qInnerType = getContentTypeSafe(lib, qUnwrapped);
+        const qInnerNode = (qInnerType && qUnwrapped?.[qInnerType]) || (qMtype && qMsg?.[qMtype]) || {};
+        const qSender = contextInfo.participant || '';
+        const qId = contextInfo.stanzaId || '';
+        const qChat = contextInfo.remoteJid || chat;
+        const cachedQ = lookupCached(qId);
+        const qFromMe = Boolean(ownJid && jidToNumber(qSender) === jidToNumber(ownJid));
+
+        quoted = {
+            id: qId,
+            chat: qChat,
+            sender: qSender,
+            fromMe: qFromMe,
+            mtype: qMtype,
+            mimetype: qInnerNode?.mimetype || '',
+            text:
+                qUnwrapped?.conversation ||
+                qUnwrapped?.extendedTextMessage?.text ||
+                qInnerNode?.caption ||
+                '',
+            pushName: cachedQ?.pushName || '',
+            key: {
+                remoteJid: qChat,
+                id: qId,
+                participant: qSender || undefined,
+                fromMe: qFromMe
+            },
+            message: cachedQ?.rawMessage || qMsg,
+            getQuotedObj: fetchQuotedObj
+        };
+    }
+
+    return {
+        ...rawMsg,
+        chat,
+        isGroup,
+        sender,
+        mtype,
+        mentionedJid,
+        quoted,
+        getQuotedObj: fetchQuotedObj
+    };
+}
+
+// =====================================================================
+// WEB CONTROL PANEL & FULL DOMAIN STATUS DASHBOARD
+// =====================================================================
+function getDashboardHtml() {
+    const defaultOwner = getPrimaryOwnerNumber();
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${BOT_TITLE} — Multi-Session Live Status &amp; View-Once Dashboard</title>
+<style>
+  :root {
+    --bg: #030712; --glass: rgba(15, 23, 42, 0.88); --glass-2: rgba(30, 41, 59, 0.92);
+    --ink: #f8fafc; --sub: #94a3b8; --line: rgba(56, 189, 248, 0.22);
+    --sky: #38bdf8; --emerald: #34d399; --amber: #fbbf24; --rose: #fb7185; --violet: #a78bfa;
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+  body { margin: 0; min-height: 100vh; color: var(--ink); background: radial-gradient(circle at top, #0f172a 0%, #030712 65%); padding: 16px; }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+  .hero, .box {
+    background: var(--glass); border: 1px solid var(--line); border-radius: 18px;
+    padding: 18px 22px; margin-bottom: 16px; backdrop-filter: blur(10px);
+  }
+  .hero { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+  .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .pill { padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 800; background: var(--glass-2); border: 1px solid var(--line); color: var(--amber); }
+  .pill-live { color: var(--emerald); border-color: rgba(52, 211, 153, 0.6); }
+  .pill-closed { color: var(--rose); border-color: rgba(251, 113, 133, 0.6); }
+  .section-title { margin: 0 0 12px 0; font-size: 15px; font-weight: 800; color: var(--sky); letter-spacing: 0.3px; }
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .card { background: var(--glass); border: 1px solid var(--line); border-radius: 15px; padding: 14px 16px; }
+  .num { font-size: 22px; font-weight: 900; margin-top: 6px; color: var(--sky); }
+  .sub { color: var(--sub); font-size: 12.5px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+  input { flex: 1; min-width: 190px; background: var(--glass-2); color: var(--ink); border: 1px solid var(--line); padding: 12px 14px; border-radius: 12px; font-size: 14px; }
+  .btn { background: #0284c7; color: #fff; border: none; font-weight: 800; padding: 12px 18px; border-radius: 12px; cursor: pointer; }
+  .btn-sm { padding: 6px 11px; font-size: 11.5px; border-radius: 8px; }
+  .btn-emerald { background: #059669; }
+  .btn-rose { background: rgba(225, 29, 72, 0.85); border: 1px solid rgba(251, 113, 133, 0.4); padding: 8px 14px; font-size: 12px; }
+  .btn-rose:hover { background: #e11d48; }
+  .pair-code { font-size: 26px; font-weight: 900; letter-spacing: 3px; color: var(--emerald); font-family: monospace; margin-top: 10px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid rgba(148, 163, 184, 0.14); white-space: nowrap; }
+  th { color: var(--sub); font-weight: 700; font-size: 12px; text-transform: uppercase; }
+  .tag { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .tag-ok { background: rgba(52, 211, 153, 0.15); color: var(--emerald); }
+  .tag-warn { background: rgba(251, 191, 36, 0.16); color: var(--amber); }
+  .tag-fail { background: rgba(251, 113, 133, 0.15); color: var(--rose); }
+  .tag-type { background: rgba(56, 189, 248, 0.15); color: var(--sky); }
+  .tag-in { background: rgba(52, 211, 153, 0.15); color: var(--emerald); }
+  .tag-out { background: rgba(167, 139, 250, 0.15); color: var(--violet); }
+  .vault-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .vault-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tab-btn {
+    background: var(--glass-2); color: var(--sub); border: 1px solid var(--line);
+    padding: 9px 16px; border-radius: 12px; font-size: 13px; font-weight: 800; cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .tab-btn.active { background: rgba(2, 132, 199, 0.25); color: var(--sky); border-color: var(--sky); }
+  .tab-btn.active-ad { background: rgba(251, 113, 133, 0.2); color: var(--rose); border-color: var(--rose); }
+  .vault-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+  .vault-card {
+    background: var(--glass-2); border: 1px solid var(--line); border-radius: 14px;
+    padding: 13px 15px; display: flex; flex-direction: column; gap: 9px;
+  }
+  .vault-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .vault-meta { font-size: 12px; color: var(--sub); line-height: 1.4; }
+  .vault-media img { width: 100%; max-height: 240px; object-fit: contain; border-radius: 10px; background: #020617; border: 1px solid rgba(148, 163, 184, 0.15); }
+  .vault-media video { width: 100%; max-height: 240px; border-radius: 10px; background: #020617; }
+  .vault-media audio { width: 100%; height: 38px; }
+  .vault-text {
+    background: rgba(2, 6, 23, 0.65); border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 10px; padding: 10px 12px; font-size: 13px; color: var(--ink);
+    white-space: pre-wrap; word-break: break-word; max-height: 160px; overflow-y: auto;
+  }
+  .vault-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; }
+  .btn-dl {
+    display: inline-flex; align-items: center; gap: 5px; text-decoration: none;
+    background: rgba(56, 189, 248, 0.16); color: var(--sky); border: 1px solid rgba(56, 189, 248, 0.35);
+    padding: 6px 12px; border-radius: 9px; font-size: 12px; font-weight: 700;
+  }
+  .btn-dl:hover { background: rgba(56, 189, 248, 0.28); }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <div>
+      <h2 style="margin:0;color:#38bdf8;">⚡ ${BOT_TITLE} — Multi-Session Status Center</h2>
+      <div class="sub" style="margin-top:4px;">
+        Owner: <b>${OWNER_NAME}</b> • Primary Section: <b id="sSection">CHROME_PAIR</b> • Baileys: <span id="bPkg">${BAILEYS_PKG}</span> • WA: <span id="waVer">-</span>
+      </div>
+    </div>
+    <div class="hero-actions">
+      <span id="connBadge" class="pill">SESSIONS: 0 / 0 ONLINE</span>
+      <button id="clearCacheBtn" class="btn btn-rose" onclick="clearAllCache()">🧹 Clear Cache</button>
+    </div>
+  </div>
+
+  <div class="metrics">
+    <div class="card"><div class="sub">⏱️ Bot Uptime</div><div id="sUptime" class="num" style="color:var(--emerald);">0d 0h 0m 0s</div></div>
+    <div class="card"><div class="sub">🧠 Heap RAM</div><div id="sRam" class="num" style="color:var(--violet);">0.0 MB</div></div>
+    <div class="card"><div class="sub">🌐 Active Sessions</div><div id="sSessions" class="num" style="color:var(--emerald);">0 / 0</div><div class="sub">Mode: <span id="sMode">Multi-Session</span></div></div>
+    <div class="card"><div class="sub">💾 Shared Msg Cache</div><div id="sCache" class="num" style="color:var(--amber);">0 / 2000</div></div>
+  </div>
+
+  <div class="box">
+    <div class="section-title">🔐 Add / Pair New Session (Chrome Pairing → Auto Switch to Android)</div>
+    <div class="sub">Har user ka number alag folder mein pair hota hai — existing online sessions disconnect nahi honge:</div>
+    <div class="row">
+      <input id="pairPhone" value="${defaultOwner}" placeholder="923213512243" />
+      <button class="btn btn-emerald" onclick="genPair()">💻 Generate Pairing Code</button>
+    </div>
+    <div id="pairCode" class="pair-code">--- ---</div>
+  </div>
+
+  <div class="box">
+    <div class="section-title">📱 Concurrent Connected &amp; Pairing Sessions (<span id="sessionTableCount">0</span>)</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Session / Number</th>
+            <th>Section</th>
+            <th>Status</th>
+            <th>Registered</th>
+            <th>Messages (In / Out)</th>
+            <th>Pairing Code</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="sessionsBody">
+          <tr><td colspan="7" class="sub">No active sessions yet.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="box">
+    <div class="section-title">💬 All Messages Status (Aaye / Gaye)</div>
+    <div class="metrics" style="margin-bottom:0;">
+      <div class="card"><div class="sub">📊 Total Messages</div><div id="mTotal" class="num">0</div></div>
+      <div class="card"><div class="sub">📥 Messages Aaye (Received)</div><div id="mRecv" class="num" style="color:var(--emerald);">0</div></div>
+      <div class="card"><div class="sub">📤 Messages Gaye (Sent)</div><div id="mSent" class="num" style="color:var(--violet);">0</div></div>
+    </div>
+  </div>
+
+  <div class="box">
+    <div class="section-title">👁️ View-Once (VV) &amp; 🗑️ Anti-Delete Breakdown</div>
+    <div class="metrics" style="margin-bottom:0;">
+      <div class="card"><div class="sub">👁️ Total VV Aaye</div><div id="vvTotal" class="num">0</div></div>
+      <div class="card"><div class="sub">✅ Cache Save Hue</div><div id="vvSaved" class="num" style="color:var(--emerald);">0</div></div>
+      <div class="card"><div class="sub">❌ Save Nahi Hue</div><div id="vvFailed" class="num" style="color:var(--rose);">0</div></div>
+      <div class="card"><div class="sub">🖼️ VV Photos</div><div id="vvPhotos" class="num" style="color:var(--amber);">0</div></div>
+      <div class="card"><div class="sub">🎬 VV Videos</div><div id="vvVideos" class="num" style="color:var(--sky);">0</div></div>
+      <div class="card"><div class="sub">🎙️ VV Voice / Audio</div><div id="vvVoices" class="num" style="color:var(--violet);">0</div></div>
+      <div class="card"><div class="sub">🗑️ Total Deleted</div><div id="adTotal" class="num" style="color:var(--rose);">0</div></div>
+    </div>
+  </div>
+
+  <div class="box">
+    <div class="vault-header">
+      <div class="vault-tabs">
+        <button id="tabBtnVv" class="tab-btn active" onclick="switchVaultTab('vv')">👁️ View-Once Vault (<span id="vvTabCount">0</span>)</button>
+        <button id="tabBtnAd" class="tab-btn" onclick="switchVaultTab('ad')">🗑️ Anti-Delete Vault (<span id="adTabCount">0</span>)</button>
+      </div>
+      <div class="sub" id="vaultSubtitle">Showing all incoming &amp; outgoing View-Once media</div>
+    </div>
+
+    <div id="vvVaultPanel" class="vault-grid">
+      <div class="sub">Abhi tak koi View-Once media record nahi hua.</div>
+    </div>
+
+    <div id="adVaultPanel" class="vault-grid hidden">
+      <div class="sub">Abhi tak koi deleted message record nahi hua.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+var activeVaultTab = 'vv';
+var lastVvSig = '';
+var lastAdSig = '';
+
+function esc(v) {
+  return String(v || '').replace(/[&<>"']/g, function(c) {
+    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+  });
+}
+
+function isMediaPlaying(containerId) {
+  var el = document.getElementById(containerId);
+  if (!el) return false;
+  var media = el.querySelectorAll('audio, video');
+  for (var i = 0; i < media.length; i++) {
+    if (!media[i].paused && !media[i].ended) return true;
+  }
+  return false;
+}
+
+function switchVaultTab(tab) {
+  activeVaultTab = tab === 'ad' ? 'ad' : 'vv';
+  var vvBtn = document.getElementById('tabBtnVv');
+  var adBtn = document.getElementById('tabBtnAd');
+  var vvPanel = document.getElementById('vvVaultPanel');
+  var adPanel = document.getElementById('adVaultPanel');
+  var sub = document.getElementById('vaultSubtitle');
+
+  if (activeVaultTab === 'vv') {
+    vvBtn.className = 'tab-btn active';
+    adBtn.className = 'tab-btn';
+    vvPanel.classList.remove('hidden');
+    adPanel.classList.add('hidden');
+    sub.textContent = 'Showing all incoming & outgoing View-Once photos, videos, and voice notes';
+  } else {
+    vvBtn.className = 'tab-btn';
+    adBtn.className = 'tab-btn active-ad';
+    vvPanel.classList.add('hidden');
+    adPanel.classList.remove('hidden');
+    sub.textContent = 'Showing all recovered deleted messages (text, voice, photo, video, documents)';
+  }
+}
+
+function renderSessionsTable(list) {
+  var body = document.getElementById('sessionsBody');
+  document.getElementById('sessionTableCount').textContent = list.length;
+  if (!list.length) {
+    body.innerHTML = '<tr><td colspan="7" class="sub">No active sessions yet.</td></tr>';
+    return;
+  }
+  body.innerHTML = list.map(function(s) {
+    var st = String(s.status || 'idle').toLowerCase();
+    var stCls = st === 'open' ? 'tag-ok' : (st === 'close' ? 'tag-fail' : 'tag-warn');
+    var secCls = s.section === 'ANDROID' ? 'tag-ok' : 'tag-type';
+    var m = s.messages || {};
+    var numLabel = esc(s.connectedNumber || s.phone || s.sessionId);
+    return '<tr>' +
+      '<td><b>' + numLabel + '</b><div class="sub">ID: ' + esc(s.sessionId) + '</div></td>' +
+      '<td><span class="tag ' + secCls + '">' + esc(s.section || 'CHROME_PAIR') + '</span></td>' +
+      '<td><span class="tag ' + stCls + '">' + esc(st.toUpperCase()) + '</span></td>' +
+      '<td>' + (s.registered ? '<span class="tag tag-ok">Yes</span>' : '<span class="tag tag-warn">No</span>') + '</td>' +
+      '<td>' + (m.total || 0) + ' <span class="sub">(' + (m.received || 0) + ' / ' + (m.sent || 0) + ')</span></td>' +
+      '<td style="font-family:monospace;font-weight:800;color:var(--emerald);">' + esc(s.pairingCode || '-') + '</td>' +
+      '<td>' +
+        '<button class="btn btn-sm" style="margin-right:6px;" onclick="reconnectSession(\\'' + esc(s.sessionId) + '\\')">🔄 Reconnect</button>' +
+        '<button class="btn btn-rose btn-sm" onclick="logoutSession(\\'' + esc(s.sessionId) + '\\')">🚪 Logout</button>' +
+      '</td>' +
+    '</tr>';
+  }).join('');
+}
+
+function renderMediaBlock(item) {
+  var t = String(item.mediaType || '').toLowerCase();
+  if (!item.mediaUrl) return '';
+  if (t === 'photo' || t === 'image' || t === 'sticker') {
+    return '<div class="vault-media"><img src="' + esc(item.mediaUrl) + '" alt="Media Preview" loading="lazy" /></div>';
+  }
+  if (t === 'video') {
+    return '<div class="vault-media"><video controls playsinline preload="metadata" src="' + esc(item.mediaUrl) + '"></video></div>';
+  }
+  if (t === 'voice' || t === 'audio') {
+    return '<div class="vault-media"><audio controls preload="metadata" src="' + esc(item.mediaUrl) + '"></audio></div>';
+  }
+  return '<div class="vault-text">📎 Document: ' + esc(item.fileName || 'File') + '</div>';
+}
+
+function renderVvVault(items) {
+  document.getElementById('vvTabCount').textContent = items.length;
+  var sig = items.map(function(i) { return (i.id || '') + ':' + (i.mediaUrl || '') + ':' + (i.status || ''); }).join('|');
+  if (sig === lastVvSig) return;
+  if (isMediaPlaying('vvVaultPanel')) return;
+  lastVvSig = sig;
+
+  var panel = document.getElementById('vvVaultPanel');
+  if (!items.length) {
+    panel.innerHTML = '<div class="sub">Abhi tak koi View-Once media record nahi hua.</div>';
+    return;
+  }
+
+  panel.innerHTML = items.map(function(item) {
+    var ok = item.status === 'Saved';
+    var dir = item.direction === 'outgoing' ? 'outgoing' : 'incoming';
+    var t = item.time ? new Date(item.time).toLocaleString() : '-';
+    var dlBtn = item.downloadUrl
+      ? '<a class="btn-dl" href="' + esc(item.downloadUrl) + '" download>⬇️ Download</a>'
+      : '<span class="sub">No file</span>';
+    return '<div class="vault-card">' +
+      '<div class="vault-top">' +
+        '<div>' +
+          '<div style="font-weight:800;font-size:13.5px;">' + esc(item.sender || 'Unknown') + '</div>' +
+          '<div class="vault-meta">' + esc(item.chatType || 'Private') + ' • ' + esc(t) + '</div>' +
+        '</div>' +
+        '<div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;">' +
+          '<span class="tag ' + (dir === 'outgoing' ? 'tag-out' : 'tag-in') + '">' + (dir === 'outgoing' ? '📤 Out' : '📥 In') + '</span>' +
+          '<span class="tag tag-type">' + esc(String(item.mediaType || '').toUpperCase()) + '</span>' +
+        '</div>' +
+      '</div>' +
+      renderMediaBlock(item) +
+      (item.caption ? '<div class="vault-text">' + esc(item.caption) + '</div>' : '') +
+      '<div class="vault-foot">' +
+        '<span class="tag ' + (ok ? 'tag-ok' : 'tag-fail') + '">' + esc(item.status || 'Saved') + '</span>' +
+        dlBtn +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
+function renderAdVault(items) {
+  document.getElementById('adTabCount').textContent = items.length;
+  var sig = items.map(function(i) { return (i.id || '') + ':' + (i.mediaUrl || '') + ':' + (i.time || ''); }).join('|');
+  if (sig === lastAdSig) return;
+  if (isMediaPlaying('adVaultPanel')) return;
+  lastAdSig = sig;
+
+  var panel = document.getElementById('adVaultPanel');
+  if (!items.length) {
+    panel.innerHTML = '<div class="sub">Abhi tak koi deleted message record nahi hua.</div>';
+    return;
+  }
+
+  panel.innerHTML = items.map(function(item) {
+    var t = item.time ? new Date(item.time).toLocaleString() : '-';
+    var dlHref = item.downloadUrl || ('/api/vault/ad-text/' + encodeURIComponent(item.id) + '?download=1');
+    return '<div class="vault-card">' +
+      '<div class="vault-top">' +
+        '<div>' +
+          '<div style="font-weight:800;font-size:13.5px;">' + esc(item.sender || 'Unknown') + '</div>' +
+          '<div class="vault-meta">' + esc(item.chatType || 'Private') + ' (' + esc(item.chat || '') + ') • ' + esc(t) + '</div>' +
+        '</div>' +
+        '<span class="tag tag-fail">' + esc(String(item.mediaType || 'TEXT').toUpperCase()) + '</span>' +
+      '</div>' +
+      renderMediaBlock(item) +
+      (item.text ? '<div class="vault-text">' + esc(item.text) + '</div>' : '') +
+      '<div class="vault-foot">' +
+        '<span class="tag tag-ok">Recovered</span>' +
+        '<a class="btn-dl" href="' + esc(dlHref) + '" download>⬇️ Download</a>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
+function refresh() {
+  fetch('/api/status?_=' + Date.now()).then(function(r) { return r.json(); }).then(function(d) {
+    var activeCount = d.activeSessions || 0;
+    var totalCount = d.totalSessions || 0;
+    var b = document.getElementById('connBadge');
+    b.textContent = 'SESSIONS: ' + activeCount + ' / ' + totalCount + ' ONLINE';
+    b.className = 'pill' + (activeCount > 0 ? ' pill-live' : (totalCount > 0 ? ' pill-closed' : ''));
+
+    document.getElementById('sSection').textContent = d.sessionSection || '-';
+    document.getElementById('sSessions').textContent = activeCount + ' / ' + totalCount;
+    document.getElementById('sMode').textContent = d.sessionSection === 'ANDROID' ? 'Android Main (VV Ready)' : 'Chrome Pairing Mode';
+    document.getElementById('sUptime').textContent = d.uptime || '-';
+    document.getElementById('sRam').textContent = (d.ramMB || 0) + ' MB';
+    document.getElementById('bPkg').textContent = d.baileysPkg || '-';
+    document.getElementById('waVer').textContent = d.waVersion || '-';
+    document.getElementById('sCache').textContent = (d.cacheCount || 0) + ' / ' + (d.cacheLimit || 2000);
+
+    var m = d.messages || {};
+    document.getElementById('mTotal').textContent = m.total || 0;
+    document.getElementById('mRecv').textContent = m.received || 0;
+    document.getElementById('mSent').textContent = m.sent || 0;
+
+    var vv = d.viewOnce || {};
+    document.getElementById('vvTotal').textContent = vv.total || 0;
+    document.getElementById('vvSaved').textContent = vv.saved || 0;
+    document.getElementById('vvFailed').textContent = vv.failed || 0;
+    document.getElementById('vvPhotos').textContent = vv.photos || 0;
+    document.getElementById('vvVideos').textContent = vv.videos || 0;
+    document.getElementById('vvVoices').textContent = vv.voices || 0;
+
+    var ad = d.antiDelete || {};
+    document.getElementById('adTotal').textContent = ad.total || (d.antiDeleteVault ? d.antiDeleteVault.length : 0);
+
+    if (d.pairingCode) document.getElementById('pairCode').textContent = d.pairingCode;
+
+    renderSessionsTable(Array.isArray(d.sessions) ? d.sessions : []);
+    renderVvVault(Array.isArray(d.viewOnceVault) ? d.viewOnceVault : []);
+    renderAdVault(Array.isArray(d.antiDeleteVault) ? d.antiDeleteVault : []);
+  }).catch(function() {});
+}
+
+function genPair() {
+  var phone = document.getElementById('pairPhone').value.trim();
+  document.getElementById('pairCode').textContent = 'WAIT...';
+  fetch('/api/pair', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: phone })
+  })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      document.getElementById('pairCode').textContent = d.code || d.error || 'ERROR';
+      refresh();
+    })
+    .catch(function() { document.getElementById('pairCode').textContent = 'ERROR'; });
+}
+
+function reconnectSession(sessionId) {
+  fetch('/api/sessions/reconnect', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sessionId: sessionId })
+  }).then(refresh).catch(function() {});
+}
+
+function logoutSession(sessionId) {
+  if (!confirm('Logout and remove session ' + sessionId + '?')) return;
+  fetch('/api/sessions/logout', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sessionId: sessionId })
+  }).then(refresh).catch(function() {});
+}
+
+function clearAllCache() {
+  var btn = document.getElementById('clearCacheBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Clearing...';
+  fetch('/api/cache/clear', { method: 'POST' })
+    .then(function(r) { return r.json(); })
+    .then(function() {
+      lastVvSig = '';
+      lastAdSig = '';
+      refresh();
+      btn.textContent = '✅ Cleared!';
+      setTimeout(function() {
+        btn.disabled = false;
+        btn.textContent = '🧹 Clear Cache';
+      }, 1800);
+    })
+    .catch(function() {
+      btn.disabled = false;
+      btn.textContent = '🧹 Clear Cache';
+    });
+}
+
+refresh();
+setInterval(refresh, 2500);
+</script>
+</body>
+</html>`;
+}
+
+function startWebServer() {
+    const server = http.createServer((req, res) => {
+        const [urlPath, queryStr] = (req.url || '/').split('?');
+        const searchParams = new URLSearchParams(queryStr || '');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+
+        if (req.method === 'OPTIONS') {
+            res.writeHead(204);
+            return res.end();
+        }
+        if (req.method === 'GET' && (urlPath === '/health' || urlPath === '/healthz')) {
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+            return res.end(JSON.stringify({ ok: true, status: 'up', uptimeSec: Math.floor((Date.now() - BOT_START_TIME) / 1000) }));
+        }
+        if (req.method === 'GET' && urlPath === '/') {
+            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+            return res.end(getDashboardHtml());
+        }
+        if (req.method === 'GET' && urlPath === '/api/status') {
+            const reqSession = searchParams.get('session') || '';
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+            return res.end(JSON.stringify(getCombinedStatsPayload(reqSession)));
+        }
+        if (req.method === 'POST' && urlPath === '/api/cache/clear') {
+            try {
+                if (statsSaveTimeout) {
+                    clearTimeout(statsSaveTimeout);
+                    statsSaveTimeout = null;
+                }
+                messageCache.clear();
+                for (const s of SessionManager.getAllSessions()) {
+                    s.messageCache.clear();
+                    s.pdoRequestedIds.clear();
+                    s.rawStanzaInfo.clear();
+                    s.msgRetryCounterCache.flushAll();
+                    s.stats.messages = { total: 0, received: 0, sent: 0 };
+                }
+
+                botStats.messages = { total: 0, received: 0, sent: 0 };
+                botStats.viewOnce = { total: 0, saved: 0, failed: 0, photos: 0, videos: 0, voices: 0 };
+                botStats.recentViewOnce = [];
+                if (fs.existsSync(STATS_FILE)) {
+                    try { fs.unlinkSync(STATS_FILE); } catch (_) {}
+                }
+
+                clearViewOnceCache();
+                clearAntiDeleteCache();
+
+                if (typeof global.gc === 'function') {
+                    try { global.gc(); } catch (_) {}
+                }
+
+                res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+                return res.end(JSON.stringify({
+                    ok: true,
+                    ramMB: Number((process.memoryUsage().heapUsed / 1024 / 1024).toFixed(1))
+                }));
+            } catch (err) {
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ error: err.message || 'Cache clear failed' }));
+            }
+        }
+        if (req.method === 'GET' && (urlPath.startsWith('/api/media/vv/') || urlPath.startsWith('/api/media/ad/'))) {
+            const isVv = urlPath.startsWith('/api/media/vv/');
+            const prefixLen = isVv ? '/api/media/vv/'.length : '/api/media/ad/'.length;
+            let rawName = '';
+            try { rawName = decodeURIComponent(urlPath.slice(prefixLen)); } catch (_) { rawName = ''; }
+            const safeName = path.basename(rawName);
+            const baseDir = path.join(__dirname, 'database', isVv ? 'vv-media' : 'antidelete-media');
+            const filePath = path.join(baseDir, safeName);
+            if (!safeName || safeName.endsWith('.meta.json') || !fs.existsSync(filePath)) {
+                res.writeHead(404, { 'Content-Type': 'text/plain' });
+                return res.end('Media not found');
+            }
+            const ext = path.extname(safeName).toLowerCase();
+            const mimeMap = {
+                '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
+                '.webp': 'image/webp', '.gif': 'image/gif', '.mp4': 'video/mp4',
+                '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.mp3': 'audio/mpeg',
+                '.pdf': 'application/pdf', '.bin': 'application/octet-stream'
+            };
+            const mime = mimeMap[ext] || 'application/octet-stream';
+            const stat = fs.statSync(filePath);
+            const isDownload = String(req.url || '').includes('download=1');
+            const headers = {
+                'Content-Type': mime,
+                'Accept-Ranges': 'bytes',
+                'Cache-Control': 'no-store'
+            };
+            if (isDownload) {
+                headers['Content-Disposition'] = `attachment; filename="${safeName}"`;
+            }
+            const range = req.headers.range;
+            if (range && !isDownload) {
+                const m = /^bytes=(\d*)-(\d*)$/.exec(range);
+                const start = m && m[1] ? Number(m[1]) : 0;
+                const end = m && m[2] ? Math.min(Number(m[2]), stat.size - 1) : stat.size - 1;
+                if (start <= end && start < stat.size) {
+                    res.writeHead(206, {
+                        ...headers,
+                        'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+                        'Content-Length': (end - start) + 1
+                    });
+                    return fs.createReadStream(filePath, { start, end }).pipe(res);
+                }
+            }
+            res.writeHead(200, { ...headers, 'Content-Length': stat.size });
+            return fs.createReadStream(filePath).pipe(res);
+        }
+        if (req.method === 'GET' && urlPath.startsWith('/api/vault/ad-text/')) {
+            let id = '';
+            try { id = decodeURIComponent(urlPath.slice('/api/vault/ad-text/'.length)); } catch (_) { id = ''; }
+            const item = global.antiDeleteVault instanceof Map ? global.antiDeleteVault.get(id) : null;
+            if (!item) {
+                res.writeHead(404, { 'Content-Type': 'text/plain' });
+                return res.end('Not found');
+            }
+            const content = `Sender: ${item.sender || item.senderNumber || 'Unknown'}\nChat: ${item.chat || ''}\nTime: ${new Date(item.time || Date.now()).toISOString()}\n\n${item.text || ''}\n`;
+            res.writeHead(200, {
+                'Content-Type': 'text/plain; charset=utf-8',
+                'Content-Disposition': `attachment; filename="deleted-${id.replace(/[^A-Za-z0-9._-]/g, '_')}.txt"`
+            });
+            return res.end(content);
+        }
+        if (req.method === 'POST' && urlPath === '/api/pair') {
+            let raw = '';
+            req.on('data', (c) => { raw += c; if (raw.length > 65536) req.destroy(); });
+            req.on('end', async () => {
+                try {
+                    const body = raw ? JSON.parse(raw) : {};
+                    const pairInfo = await SessionManager.requestOnDemandPairingCode(body.phone || getPrimaryOwnerNumber());
+                    if (!res.writableEnded) {
+                        res.writeHead(200, { 'Content-Type': 'application/json' });
+                        res.end(JSON.stringify({
+                            ok: true,
+                            sessionId: pairInfo.sessionId,
+                            phone: pairInfo.phone,
+                            code: pairInfo.code
+                        }));
+                    }
+                } catch (err) {
+                    if (!res.writableEnded) {
+                        res.writeHead(400, { 'Content-Type': 'application/json' });
+                        res.end(JSON.stringify({ error: err.message || 'Pairing failed' }));
+                    }
+                }
+            });
+            return;
+        }
+        if (req.method === 'POST' && urlPath === '/api/sessions/reconnect') {
+            let raw = '';
+            req.on('data', (c) => { raw += c; if (raw.length > 65536) req.destroy(); });
+            req.on('end', async () => {
+                try {
+                    const body = raw ? JSON.parse(raw) : {};
+                    const session = SessionManager.getSession(body.sessionId || body.phone || '');
+                    if (!session) throw new Error('Session not found');
+                    if (session.sock) {
+                        manualCloseSocks.add(session.sock);
+                        try { session.sock.end(new Error('Manual reconnect')); } catch (_) {}
+                        session.sock = null;
+                    }
+                    session.isStarting = false;
+                    session.pairingRequested = false;
+                    startSession(session);
+                    res.writeHead(200, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ ok: true, sessionId: session.id }));
+                } catch (err) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ error: err.message || 'Reconnect failed' }));
+                }
+            });
+            return;
+        }
+        if (req.method === 'POST' && urlPath === '/api/sessions/logout') {
+            let raw = '';
+            req.on('data', (c) => { raw += c; if (raw.length > 65536) req.destroy(); });
+            req.on('end', async () => {
+                try {
+                    const body = raw ? JSON.parse(raw) : {};
+                    await SessionManager.logoutAndRemoveSession(body.sessionId || body.phone || '');
+                    res.writeHead(200, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ ok: true }));
+                } catch (err) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ error: err.message || 'Logout failed' }));
+                }
+            });
+            return;
+        }
+        res.writeHead(404, { 'Content-Type': 'text/plain' });
+        res.end('Not Found');
+    });
+
+    server.on('error', (err) => {
+        logErr('WEB-SERVER', err);
+    });
+
+    server.listen(WEB_PORT, '0.0.0.0', () => {
+        console.log(`[SESSION] Web Control Panel listening on http://0.0.0.0:${WEB_PORT}`);
+    });
+}
+
+// =====================================================================
+// PER-SESSION SOCKET BOOTSTRAP
+// =====================================================================
+function scheduleSessionReconnect(session, delayMs) {
+    if (!session) return;
+    if (session.reconnectTimer) clearTimeout(session.reconnectTimer);
+    session.reconnectTimer = setTimeout(() => {
+        session.reconnectTimer = null;
+        startSession(session);
+    }, delayMs);
+}
+
+function cacheIncomingRawMessage(session, rawMsg) {
+    if (!rawMsg?.key?.id || !rawMsg?.message) return;
+    recordMessageStats(rawMsg, session);
+    captureViewOnceMessage(rawMsg);
+
+    const entry = {
+        rawMessage: rawMsg.message,
+        pushName: rawMsg.pushName || '',
+        sessionId: session?.id || ''
+    };
+
+    if (session?.messageCache) {
+        session.messageCache.set(rawMsg.key.id, entry);
+        while (session.messageCache.size > MAX_CACHE_ITEMS) {
+            session.messageCache.delete(session.messageCache.keys().next().value);
+        }
+    }
+
+    messageCache.set(rawMsg.key.id, entry);
+    while (messageCache.size > MAX_GLOBAL_CACHE_ITEMS) {
+        messageCache.delete(messageCache.keys().next().value);
+    }
+}
+
+async function requestResendIfEmpty(session, sock, rawMsg) {
+    try {
+        const msgId = rawMsg?.key?.id;
+        if (!msgId || session.pdoRequestedIds.has(msgId)) return;
+        if (typeof sock?.requestPlaceholderResend !== 'function') return;
+        session.pdoRequestedIds.add(msgId);
+        if (session.pdoRequestedIds.size > 500) {
+            session.pdoRequestedIds.delete(session.pdoRequestedIds.values().next().value);
+        }
+        console.log(`[PDO-RESEND][${session.id}] Requesting decrypted copy for empty message ${msgId}...`);
+        await sock.requestPlaceholderResend(rawMsg.key);
+        setTimeout(() => {
+            if (!session.messageCache.has(msgId) && session.sock === sock) {
+                sock.requestPlaceholderResend(rawMsg.key).catch(() => {});
+            }
+        }, 2000);
+    } catch (err) {
+        console.warn(`[PDO-RESEND][${session?.id || '?'}] Failed for ${rawMsg?.key?.id}:`, err?.message || err);
+    }
+}
+
+async function startSession(session) {
+    if (!session || session.isStarting) return;
+    session.isStarting = true;
+
+    try {
+        SessionManager.ensureSessionDirs(session);
+
+        const lib = await ensureBaileysLoaded();
+        const makeSocket = getMakeSocketFn(lib);
+        if (!makeSocket) {
+            throw new Error(`makeWASocket not found in ${BAILEYS_PKG}`);
+        }
+
+        const { state, saveCreds } = await lib.useMultiFileAuthState(session.authDir);
+        const registeredAtBoot = SessionManager.isSessionRegistered(state, session.authDir);
+
+        // Decide section automatically per session:
+        // - Unregistered -> Section 1 (CHROME_PAIR) for pairing code (clean socket, no vv/commands hooks)
+        // - Registered   -> Section 2 (ANDROID) for main connection + View-Once (never pairs here)
+        session.currentSessionSection = registeredAtBoot ? 'ANDROID' : 'CHROME_PAIR';
+        const activeIdentity = SessionManager.getActiveIdentity(session.currentSessionSection);
+
+        const { version } = await SessionManager.resolveLatestWaVersion(lib);
+        const targetNumber = session.phone || await SessionManager.resolveInitialTargetNumber();
+
+        console.log(
+            `[SESSION][${session.id}] Starting ${activeIdentity.label} via ${BAILEYS_PKG} (WA=${version.join('.')}, registered=${registeredAtBoot})`
+        );
+
+        const sock = makeSocket(
+            SessionManager.getSocketConfig(
+                lib,
+                version,
+                SessionManager.buildAuthConfig(lib, state, session.currentSessionSection),
+                async (key) => {
+                    const cached = key?.id
+                        ? (session.messageCache.get(key.id) || messageCache.get(key.id))
+                        : null;
+                    return cached?.rawMessage || undefined;
+                },
+                session.currentSessionSection,
+                session.currentSessionSection === 'ANDROID',
+                session
+            )
+        );
+
+        session.sock = sock;
+
+        // Only attach VV & commands hooks in Section 2 (ANDROID) so Section 1 (PAIRING) stays completely clean
+        if (session.currentSessionSection === 'ANDROID') {
+            if (sock?.ws && typeof sock.ws.on === 'function') {
+                sock.ws.on('CB:message', (node) => {
+                    try {
+                        const id = node?.attrs?.id;
+                        if (!id) return;
+                        const children = Array.isArray(node.content)
+                            ? node.content.map((c) => `${c.tag}${c.attrs?.mediatype ? `(${c.attrs.mediatype})` : ''}`)
+                            : [];
+                        session.rawStanzaInfo.set(id, { attrs: node.attrs, children });
+                        if (session.rawStanzaInfo.size > 300) {
+                            session.rawStanzaInfo.delete(session.rawStanzaInfo.keys().next().value);
+                        }
+                    } catch (_) {}
+                });
+            }
+
+            try {
+                installViewOnceCache(sock, lib);
+                console.log(`[VV-CACHE][${session.id}] Attached view-once hook to ${activeIdentity.label}.`);
+            } catch (err) {
+                logErr(`VV-CACHE:${session.id}`, err);
+            }
+
+            if (typeof handleMessage.setupEventListeners === 'function') {
+                try {
+                    handleMessage.setupEventListeners(sock, null);
+                } catch (err) {
+                    logErr(`EVENT-LISTENERS:${session.id}`, err);
+                }
+            }
+        }
+
+        sock.ev.on('creds.update', async () => {
+            try {
+                await saveCreds();
+                const nowReg = Boolean(sock?.authState?.creds?.registered || state?.creds?.registered);
+                if (nowReg && session.currentSessionSection === 'CHROME_PAIR') {
+                    console.log(`[CHROME-PAIR][${session.id}] Credentials saved (registered=true)! Waiting for handoff to Android Section...`);
+                }
+            } catch (err) {
+                logErr(`SAVE-CREDS:${session.id}`, err);
+            }
+        });
+
+        sock.ev.on('connection.update', async (update) => {
+            const { connection, lastDisconnect, qr } = update || {};
+            if (connection) session.connectionStatus = connection;
+
+            const isRegisteredNow = SessionManager.isSessionRegistered(sock?.authState || state, session.authDir);
+
+            // SECTION 1 ONLY: Request pairing code when unregistered
+            if (
+                session.currentSessionSection === 'CHROME_PAIR' &&
+                qr &&
+                !isRegisteredNow &&
+                !session.pairingRequested &&
+                targetNumber
+            ) {
+                session.pairingRequested = true;
+                try {
+                    await sleep(1000);
+                    if (session.sock !== sock || manualCloseSocks.has(sock)) return;
+                    const pairInfo = await SessionManager.requestPrimaryPairingCode(session, sock, targetNumber);
+                    if (session.pendingPairWaiter) {
+                        session.pendingPairWaiter.resolve(pairInfo);
+                    }
+                } catch (err) {
+                    session.pairingRequested = false;
+                    logErr(`CHROME-PAIR:${session.id}`, err);
+                    if (session.pendingPairWaiter) {
+                        session.pendingPairWaiter.reject(err);
+                    }
+                }
+            }
+
+            if (connection === 'close') {
+                const wasManualClose = manualCloseSocks.has(sock);
+                if (session.sock === sock) session.sock = null;
+                session.isStarting = false;
+                session.pairingRequested = false;
+                session.connectedAt = null;
+
+                if (wasManualClose) {
+                    return;
+                }
+
+                const statusCode =
+                    lastDisconnect?.error instanceof Boom
+                        ? lastDisconnect.error.output?.statusCode
+                        : (lastDisconnect?.error?.output?.statusCode || lastDisconnect?.error?.statusCode);
+
+                const restartRequiredCode = lib?.DisconnectReason?.restartRequired || 515;
+                const loggedOutCode = lib?.DisconnectReason?.loggedOut || 401;
+
+                if (statusCode === loggedOutCode || statusCode === 401) {
+                    session.consecutive401Count += 1;
+                    if (session.currentSessionSection === 'CHROME_PAIR' || session.consecutive401Count >= 3) {
+                        console.log(
+                            `[SESSION][${session.id}] Logged out (${statusCode}, attempts=${session.consecutive401Count}). Wiping stale auth dir and returning to Section 1 (Pairing)...`
+                        );
+                        session.consecutive401Count = 0;
+                        session.latestPairingCode = '';
+                        session.currentSessionSection = 'CHROME_PAIR';
+                        SessionManager.wipeSessionAuthDir(session);
+                        if (session.pendingPairWaiter) {
+                            session.pendingPairWaiter.reject(new Error(`Connection rejected (${statusCode})`));
+                        }
+                        scheduleSessionReconnect(session, 3000);
+                    } else {
+                        console.log(`[SESSION][${session.id}] Transient 401 (${session.consecutive401Count}/3) — keeping session and reconnecting...`);
+                        scheduleSessionReconnect(session, 4000);
+                    }
+                } else if (statusCode === 403 || statusCode === 405) {
+                    console.log(`[SESSION][${session.id}] Temporary disconnect (${statusCode}) — keeping session intact and reconnecting...`);
+                    if (session.pendingPairWaiter && session.currentSessionSection === 'CHROME_PAIR') {
+                        session.pendingPairWaiter.reject(new Error(`Connection rejected (${statusCode})`));
+                    }
+                    scheduleSessionReconnect(session, 5000);
+                } else if (statusCode === 440) {
+                    console.log(`[SESSION][${session.id}] Connection replaced (440) — waiting 8s before reconnecting...`);
+                    scheduleSessionReconnect(session, 8000);
+                } else if (statusCode === restartRequiredCode || statusCode === 515) {
+                    console.log(`[SESSION][${session.id}] Restart required (515). Switching to Android Main Section...`);
+                    scheduleSessionReconnect(session, 500);
+                } else {
+                    console.log(`[SESSION][${session.id}] Connection closed (${statusCode || 'unknown'}). Reconnecting...`);
+                    scheduleSessionReconnect(session, 2500);
+                }
+            } else if (connection === 'open') {
+                session.consecutive401Count = 0;
+                // If opened while in Pairing Section, shut down Section 1 and immediately boot Section 2 (ANDROID)
+                if (session.currentSessionSection === 'CHROME_PAIR') {
+                    console.log(`[SESSION][${session.id}] Paired in Section 1! Saving creds and switching to Section 2 (Android)...`);
+                    try { await saveCreds(); } catch (_) {}
+                    await sleep(600);
+                    manualCloseSocks.add(sock);
+                    if (session.sock === sock) session.sock = null;
+                    session.isStarting = false;
+                    session.pairingRequested = false;
+                    session.latestPairingCode = '';
+                    try { sock.end(new Error('Handing off to Android Main Section')); } catch (_) {}
+                    scheduleSessionReconnect(session, 500);
+                    return;
+                }
+
+                // SECTION 2 (ANDROID): Live & Connected
+                session.connectionStatus = 'open';
+                session.isStarting = false;
+                session.pairingRequested = false;
+                session.latestPairingCode = '';
+                session.connectedAt = Date.now();
+                console.log(
+                    `[ANDROID-MAIN][${session.id}] ${BOT_TITLE} (${OWNER_NAME}) Connected via ${SessionManager.ANDROID_MAIN_IDENTITY.label}!`
+                );
+                try {
+                    const connectedTarget = jidToNumber(sock?.user?.id) || targetNumber;
+                    const ownerJid = `${connectedTarget}@s.whatsapp.net`;
+                    await sock.sendMessage(ownerJid, {
+                        text: `✅ *${BOT_TITLE}* Android session se connect ho gaya!\n👤 Owner: *${OWNER_NAME}*\n📱 Session: *${connectedTarget}*\n🛡️ Mode: *${SessionManager.ANDROID_MAIN_IDENTITY.label}*\n🔗 ${CHANNEL_URL}\n\nType *${botState.prefix}menu* to view all commands.`
+                    });
+                } catch (err) {
+                    logErr(`ANDROID-MAIN:${session.id}`, err);
+                }
+            }
+        });
+
+        // Only process message history / upserts in Section 2 (ANDROID)
+        if (session.currentSessionSection === 'ANDROID') {
+            sock.ev.on('messaging-history.set', ({ messages }) => {
+                try {
+                    const list = Array.isArray(messages) ? messages : [];
+                    for (const rawMsg of list) {
+                        if (rawMsg?.key?.id && rawMsg?.message) {
+                            cacheIncomingRawMessage(session, rawMsg);
+                        }
+                    }
+                } catch (_) {}
+            });
+
+            sock.ev.on('messages.update', (updates) => {
+                try {
+                    const list = Array.isArray(updates) ? updates : [];
+                    for (const item of list) {
+                        const msgObj = item?.update?.message || item?.message;
+                        if (item?.key?.id && msgObj) {
+                            cacheIncomingRawMessage(session, {
+                                key: item.key,
+                                message: msgObj,
+                                pushName: item?.pushName || ''
+                            });
+                        }
+                    }
+                } catch (_) {}
+            });
+
+            sock.ev.on('messages.upsert', async (upsert) => {
+                const messages = Array.isArray(upsert?.messages) ? upsert.messages : [];
+                for (const rawMsg of messages) {
+                    if (!rawMsg?.key?.id) continue;
+                    if (!rawMsg?.message) {
+                        const stanza = session.rawStanzaInfo.get(rawMsg.key.id);
+                        console.warn(
+                            `[MSG-EMPTY][${session.id}] type=${upsert?.type || 'unknown'} id=${rawMsg.key.id} fromMe=${Boolean(rawMsg.key.fromMe)} stub=${rawMsg?.messageStubType || 'none'} chat=${rawMsg.key.remoteJid} stanza=${stanza ? JSON.stringify(stanza.children) : 'none'}`
+                        );
+                        if (rawMsg?.messageStubType === 2) {
+                            healBrokenSession(session, sock, rawMsg.key.participant || rawMsg.key.remoteJid, false);
+                        }
+                        requestResendIfEmpty(session, sock, rawMsg);
+                        continue;
+                    }
+
+                    const msgKeys = Object.keys(rawMsg.message);
+                    if (msgKeys.some((k) => /image|video|audio|ptv|viewOnce/i.test(k))) {
+                        console.log(
+                            `[MEDIA-IN][${session.id}] type=${upsert?.type || 'unknown'} fromMe=${Boolean(rawMsg.key.fromMe)} id=${rawMsg.key.id} keys=${JSON.stringify(msgKeys)}`
+                        );
+                    }
+
+                    cacheIncomingRawMessage(session, rawMsg);
+
+                    try {
+                        const normalized = normalizeMessage(lib, rawMsg, sock, session.messageCache);
+                        if (!normalized) continue;
+                        await handleMessage(sock, normalized, upsert, null);
+                    } catch (err) {
+                        logErr(`HANDLE_MESSAGE:${session.id}`, err);
+                    }
+                }
+            });
+        }
+    } catch (err) {
+        session.isStarting = false;
+        session.pairingRequested = false;
+        logErr(`SESSION:${session.id}`, err);
+        if (session.pendingPairWaiter) {
+            session.pendingPairWaiter.reject(err);
+        }
+        scheduleSessionReconnect(session, 5000);
+    }
+}
+
+async function bootAllSessions() {
+    try {
+        await ensureBaileysLoaded();
+    } catch (err) {
+        logErr('BAILEYS_BOOT', err);
+    }
+    SessionManager.resetStaleSessionIfEnabled();
+    const storedIds = SessionManager.discoverStoredSessionIds();
+
+    if (storedIds.length > 0) {
+        console.log(`[SESSION] Found ${storedIds.length} registered session(s): ${storedIds.join(', ')}`);
+        for (const id of storedIds) {
+            const session = SessionManager.createSessionInstance(id);
+            startSession(session);
+        }
+        return;
+    }
+
+    // No registered sessions yet -> start primary owner session in Section 1 (CHROME_PAIR)
+    const defaultNumber = await SessionManager.resolveInitialTargetNumber();
+    const primarySession = SessionManager.createSessionInstance(defaultNumber);
+    startSession(primarySession);
+}
+
+process.on('unhandledRejection', (err) => logErr('UNHANDLED_REJECTION', err));
+process.on('uncaughtException', (err) => logErr('UNCAUGHT_EXCEPTION', err));
+
+startWebServer();
+bootAllSessions();
+
+// Auto-Reconnect Watchdog: if any registered session is offline and not currently reconnecting, reconnect automatically
+setInterval(() => {
+    try {
+        for (const session of SessionManager.getAllSessions()) {
+            if (
+                SessionManager.isSessionRegistered(null, session.authDir) &&
+                (!session.sock || session.connectionStatus === 'close') &&
+                !session.isStarting &&
+                !session.reconnectTimer
+            ) {
+                console.log(`[WATCHDOG][${session.id}] Registered session offline — triggering auto-reconnect...`);
+                startSession(session);
+            }
+        }
+    } catch (_) {}
+}, 30000);
