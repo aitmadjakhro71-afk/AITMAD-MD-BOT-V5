@@ -87,16 +87,15 @@ const path = require('path');
 const http = require('http');
 
 // =====================================================================
-// BOT IDENTITY & CONFIGURATION
+// BOT IDENTITY & CONFIGURATION (NO DEFAULT AUTO-PAIRING NUMBER)
 // =====================================================================
 const BOT_TITLE = 'AITMAD MD BOT';
 const OWNER_NAME = 'اعتماد';
 const CHANNEL_URL = 'https://whatsapp.com/c2';
-const DEFAULT_OWNER_NUMBER = '923213512243';
 
 global.BOT_NAME = BOT_TITLE;
 global.OWNER_NAME = OWNER_NAME;
-global.owner = global.owner || DEFAULT_OWNER_NUMBER;
+global.owner = global.owner || '';
 global.link = global.link || CHANNEL_URL;
 global.prefa = global.prefa || ['.', '!', '#', '/', '@'];
 
@@ -280,7 +279,7 @@ function createBaileysLogger(session) {
 const botState = {
     prefix: '.',
     isPublic: true,
-    owners: [DEFAULT_OWNER_NUMBER],
+    owners: [],
     autostatusview: true,
     autostatuslike: true,
     antistatus: true
@@ -308,8 +307,8 @@ function loadBotState() {
         if (!fs.existsSync(STATE_FILE)) return;
         const raw = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
         Object.assign(botState, raw);
-        if (!Array.isArray(botState.owners) || !botState.owners.length) {
-            botState.owners = [DEFAULT_OWNER_NUMBER];
+        if (!Array.isArray(botState.owners)) {
+            botState.owners = [];
         }
         if (typeof botState.autostatusview !== 'boolean') botState.autostatusview = true;
         if (typeof botState.autostatuslike !== 'boolean') botState.autostatuslike = true;
@@ -363,9 +362,9 @@ function logErr(tag, err) {
     console.error(`[${tag}]`, err?.message || err);
 }
 
-function normalizePhone(raw, fallback = DEFAULT_OWNER_NUMBER) {
+function normalizePhone(raw, fallback = '') {
     let digits = String(raw || '').replace(/[^0-9]/g, '');
-    if (!digits) digits = String(fallback || '').replace(/[^0-9]/g, '');
+    if (!digits && fallback) digits = String(fallback).replace(/[^0-9]/g, '');
     if (digits.startsWith('0') && digits.length === 11) {
         return '92' + digits.slice(1);
     }
@@ -377,14 +376,6 @@ function normalizePhone(raw, fallback = DEFAULT_OWNER_NUMBER) {
 
 function sanitizeSessionId(rawId) {
     return String(rawId || '').replace(/[^0-9A-Za-z._-]/g, '');
-}
-
-function getPrimaryOwnerNumber() {
-    if (Array.isArray(botState.owners) && botState.owners.length > 0) {
-        const cleaned = normalizePhone(botState.owners[0], DEFAULT_OWNER_NUMBER);
-        if (cleaned) return cleaned;
-    }
-    return DEFAULT_OWNER_NUMBER;
 }
 
 function jidToNumber(jid = '') {
@@ -486,7 +477,7 @@ function getFolderStatsSafe(dirPath) {
 }
 
 // =====================================================================
-// MULTI-SESSION MANAGER
+// MULTI-SESSION MANAGER (MANUAL PAIRING ONLY)
 // SECTION 1: PAIRING SECTION (Unregistered Only -> Ubuntu/Chrome Pairing)
 // SECTION 2: ANDROID SECTION (Registered Only -> Connected + VV)
 // =====================================================================
@@ -515,7 +506,6 @@ const SessionManager = (() => {
         label: `Section 2: Android Main (${LATEST_CHROME_VERSION})`
     };
 
-    // Map<sessionId, SessionInstance>
     const sessions = new Map();
 
     function syncShadowSession(session) {
@@ -587,7 +577,6 @@ const SessionManager = (() => {
             : CHROME_PAIRING_IDENTITY;
     }
 
-    // Section 1: Standard Baileys Ubuntu/Chrome tuple (most reliable for WhatsApp pairing codes)
     function resolvePairingBrowser(baileysModule) {
         if (typeof baileysModule?.Browsers?.ubuntu === 'function') {
             try {
@@ -604,7 +593,6 @@ const SessionManager = (() => {
         return CHROME_PAIRING_IDENTITY.browser;
     }
 
-    // Section 2: Android Chrome tuple (used after pairing for VV & main bot; NEVER pairs)
     function resolveAndroidMainBrowser(baileysModule) {
         if (typeof baileysModule?.Browsers?.android === 'function') {
             try {
@@ -651,7 +639,6 @@ const SessionManager = (() => {
     }
 
     function buildAuthConfig(baileysModule, state, sectionMode) {
-        // During Section 1 (CHROME_PAIR), write keys directly without cache lag
         if (sectionMode === 'CHROME_PAIR') {
             return state;
         }
@@ -750,7 +737,6 @@ const SessionManager = (() => {
         }
     }
 
-    // Migrate legacy single-session auth_info into pair_sessions/<phone> if present and registered
     function migrateLegacyAuthIfPresent() {
         try {
             const legacyCredsPath = path.join(LEGACY_AUTH_DIR, 'creds.json');
@@ -758,9 +744,7 @@ const SessionManager = (() => {
             const creds = JSON.parse(fs.readFileSync(legacyCredsPath, 'utf8'));
             if (!creds?.registered) return;
 
-            const legacyId = sanitizeSessionId(
-                jidToNumber(creds?.me?.id || '') || getPrimaryOwnerNumber()
-            );
+            const legacyId = sanitizeSessionId(jidToNumber(creds?.me?.id || ''));
             if (!legacyId) return;
 
             const targetDir = path.join(PAIR_SESSIONS_DIR, legacyId);
@@ -826,13 +810,6 @@ const SessionManager = (() => {
         };
     }
 
-    async function resolveInitialTargetNumber(overrideNumber) {
-        const ownerDefault = getPrimaryOwnerNumber();
-        const targetNumber = normalizePhone(overrideNumber || process.env.PAIR_NUMBER || '', '');
-        return targetNumber || ownerDefault;
-    }
-
-    // Only allowed inside Section 1 (CHROME_PAIR) — never called in ANDROID section
     async function requestPrimaryPairingCode(session, sock, targetNumber) {
         if (session.currentSessionSection !== 'CHROME_PAIR') {
             throw new Error('Pairing is disabled in Android Main Section.');
@@ -853,17 +830,16 @@ const SessionManager = (() => {
         session.phone = cleanNumber;
         session.latestPairingCode = formatted;
         console.log('====================================================');
-        console.log(`[CHROME-PAIR][${session.id}] Owner Pairing Code (${cleanNumber}): ${formatted}`);
+        console.log(`[CHROME-PAIR][${session.id}] Manual Pairing Code (${cleanNumber}): ${formatted}`);
         console.log('====================================================');
         return { sessionId: session.id, phone: cleanNumber, code: formatted };
     }
 
-    // Creates/uses an isolated session for `rawPhone` in Section 1 (CHROME_PAIR)
-    // WITHOUT closing or logging out any other active/paired sessions.
+    // Manual pairing ONLY — requires explicit valid phone number
     async function requestOnDemandPairingCode(rawPhone) {
-        const target = normalizePhone(rawPhone || getPrimaryOwnerNumber(), '');
+        const target = normalizePhone(rawPhone, '');
         if (!target || target.length < 10 || target.length > 15) {
-            throw new Error('Valid phone number likhein with country code (e.g. 923213512243)');
+            throw new Error('Valid phone number likhein with country code (e.g. 923001234567)');
         }
 
         const session = createSessionInstance(target);
@@ -898,7 +874,7 @@ const SessionManager = (() => {
         session.connectionStatus = 'connecting';
         syncShadowSession(session);
 
-        console.log(`[CHROME-PAIR][${session.id}] Starting isolated Section 1 (Pairing) for ${target}...`);
+        console.log(`[CHROME-PAIR][${session.id}] Starting isolated Section 1 (Manual Pairing) for ${target}...`);
 
         return await new Promise((resolve, reject) => {
             const timer = setTimeout(() => {
@@ -1013,7 +989,6 @@ const SessionManager = (() => {
         resetStaleSessionIfEnabled,
         discoverStoredSessionIds,
         getSessionStats,
-        resolveInitialTargetNumber,
         requestPrimaryPairingCode,
         requestOnDemandPairingCode,
         reconnectSession,
@@ -1060,18 +1035,26 @@ async function handleIncomingStatus(lib, session, sock, rawMsg) {
         if (!rawMsg?.key || rawMsg.key.remoteJid !== 'status@broadcast') return;
         if (rawMsg.key.fromMe) return;
 
-        const participant = rawMsg.key.participant || rawMsg.participant || '';
+        const participant = rawMsg.key.participant || rawMsg.key.participantAlt || rawMsg.participant || '';
         const msgId = rawMsg.key.id;
         if (!msgId) return;
 
         // 1. Auto Status View
         if (botState.autostatusview) {
             try {
+                const viewKey = {
+                    remoteJid: 'status@broadcast',
+                    id: msgId,
+                    fromMe: false,
+                    ...(participant ? { participant } : {})
+                };
                 if (typeof sock.readMessages === 'function') {
-                    await sock.readMessages([rawMsg.key]);
-                    statusStats.viewed += 1;
-                    scheduleSaveBotStats();
+                    await sock.readMessages([viewKey]);
+                } else if (typeof sock.sendReceipt === 'function' && participant) {
+                    await sock.sendReceipt('status@broadcast', participant, [msgId], 'read');
                 }
+                statusStats.viewed += 1;
+                scheduleSaveBotStats();
             } catch (err) {
                 logErr(`STATUS-VIEW:${session.id}`, err);
             }
@@ -1080,10 +1063,15 @@ async function handleIncomingStatus(lib, session, sock, rawMsg) {
         // 2. Auto Status Like
         if (botState.autostatuslike && participant) {
             try {
+                const jidList = Array.from(new Set([
+                    participant,
+                    rawMsg.key.participantAlt,
+                    sock?.user?.id
+                ].filter(Boolean)));
                 await sock.sendMessage(
                     'status@broadcast',
                     { react: { text: '❤️', key: rawMsg.key } },
-                    { statusJidList: [participant] }
+                    { statusJidList: jidList }
                 );
                 statusStats.liked += 1;
                 scheduleSaveBotStats();
@@ -1151,7 +1139,7 @@ async function handleIncomingStatus(lib, session, sock, rawMsg) {
             sessionId: session.id,
             key: rawMsg.key,
             participant,
-            senderNumber: jidToNumber(participant),
+            senderNumber: jidToNumber(rawMsg.key.participantAlt || participant),
             pushName: rawMsg.pushName || '',
             timestamp: rawMsg.messageTimestamp ? Number(rawMsg.messageTimestamp) * 1000 : Date.now(),
             kind: kind || 'text',
@@ -1176,7 +1164,7 @@ async function recoverDeletedStatus(session, sock, msgId, participantHint = '') 
         if (!cached || cached.recovered) return;
         cached.recovered = true;
 
-        const connectedNumber = jidToNumber(sock?.user?.id) || session.phone || getPrimaryOwnerNumber();
+        const connectedNumber = jidToNumber(sock?.user?.id) || session.phone;
         if (!connectedNumber) return;
         const selfJid = `${connectedNumber}@s.whatsapp.net`;
 
@@ -1459,10 +1447,10 @@ function getCombinedStatsPayload(requestedSessionId = '') {
         ? SessionManager.getSessionStats(focusSession)
         : {
             sessionId: '',
-            phone: getPrimaryOwnerNumber(),
+            phone: '',
             connectedNumber: '',
-            section: 'CHROME_PAIR',
-            label: SessionManager.CHROME_PAIRING_IDENTITY.label,
+            section: 'IDLE',
+            label: 'Manual Pairing Ready (No Default Session)',
             browser: SessionManager.CHROME_PAIRING_IDENTITY.browser,
             registered: false,
             authFiles: 0,
@@ -1485,6 +1473,7 @@ function getCombinedStatsPayload(requestedSessionId = '') {
         ownerName: OWNER_NAME,
         baileysPkg: BAILEYS_PKG,
         waVersion: latestWaVersion.join('.'),
+        manualPairingOnly: true,
         totalSessions: sessionSummaries.length,
         activeSessions: activeCount,
         pairingSessions: pairingCount,
@@ -1498,7 +1487,7 @@ function getCombinedStatsPayload(requestedSessionId = '') {
         connectionStatus: focusStats.status,
         connectedNumber: focusStats.connectedNumber,
         pairingCode: focusStats.pairingCode,
-        pairingNumber: focusStats.phone || getPrimaryOwnerNumber(),
+        pairingNumber: focusStats.phone || '',
         uptime: formatDetailedUptime(Date.now() - BOT_START_TIME),
         uptimeSeconds: Math.floor((Date.now() - BOT_START_TIME) / 1000),
         ramMB: Number((mem.heapUsed / 1024 / 1024).toFixed(1)),
@@ -1678,7 +1667,6 @@ function normalizeMessage(lib, rawMsg, sock = null, sessionCache = null) {
 // WEB CONTROL PANEL & FULL DOMAIN STATUS DASHBOARD
 // =====================================================================
 function getDashboardHtml() {
-    const defaultOwner = getPrimaryOwnerNumber();
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1767,7 +1755,7 @@ function getDashboardHtml() {
     <div>
       <h2 style="margin:0;color:#38bdf8;">⚡ ${BOT_TITLE} — Multi-Session Status Center</h2>
       <div class="sub" style="margin-top:4px;">
-        Owner: <b>${OWNER_NAME}</b> • Primary Section: <b id="sSection">CHROME_PAIR</b> • Baileys: <span id="bPkg">${BAILEYS_PKG}</span> • WA: <span id="waVer">-</span>
+        Owner: <b>${OWNER_NAME}</b> • Mode: <b id="sSection">MANUAL PAIR</b> • Baileys: <span id="bPkg">${BAILEYS_PKG}</span> • WA: <span id="waVer">-</span>
       </div>
     </div>
     <div class="hero-actions">
@@ -1779,16 +1767,16 @@ function getDashboardHtml() {
   <div class="metrics">
     <div class="card"><div class="sub">⏱️ Bot Uptime</div><div id="sUptime" class="num" style="color:var(--emerald);">0d 0h 0m 0s</div></div>
     <div class="card"><div class="sub">🧠 Heap RAM</div><div id="sRam" class="num" style="color:var(--violet);">0.0 MB</div></div>
-    <div class="card"><div class="sub">🌐 Active Sessions</div><div id="sSessions" class="num" style="color:var(--emerald);">0 / 0</div><div class="sub">Mode: <span id="sMode">Multi-Session</span></div></div>
+    <div class="card"><div class="sub">🌐 Active Sessions</div><div id="sSessions" class="num" style="color:var(--emerald);">0 / 0</div><div class="sub">Mode: <span id="sMode">Manual Pairing</span></div></div>
     <div class="card"><div class="sub">💾 Shared Msg Cache</div><div id="sCache" class="num" style="color:var(--amber);">0 / 2000</div></div>
     <div class="card"><div class="sub">💿 Disk Free</div><div id="sDiskFree" class="num" style="color:var(--sky);">-</div><div class="sub" id="sDiskSub">-</div></div>
   </div>
 
   <div class="box">
-    <div class="section-title">🔐 Add / Pair New Session (Chrome Pairing → Auto Switch to Android)</div>
-    <div class="sub">Har user ka number alag folder mein pair hota hai — existing online sessions disconnect nahi honge:</div>
+    <div class="section-title">🔐 Manual Pair New Session (Chrome Pairing → Auto Switch to Android)</div>
+    <div class="sub">Enter WhatsApp number with country code (e.g. 923001234567) — existing online sessions stay connected:</div>
     <div class="row">
-      <input id="pairPhone" value="${defaultOwner}" placeholder="923213512243" />
+      <input id="pairPhone" value="" placeholder="923001234567" />
       <button class="btn btn-emerald" onclick="genPair()">💻 Generate Pairing Code</button>
     </div>
     <div id="pairCode" class="pair-code">--- ---</div>
@@ -1810,7 +1798,7 @@ function getDashboardHtml() {
           </tr>
         </thead>
         <tbody id="sessionsBody">
-          <tr><td colspan="7" class="sub">No active sessions yet.</td></tr>
+          <tr><td colspan="7" class="sub">No active sessions yet. Enter a phone number above to pair.</td></tr>
         </tbody>
       </table>
     </div>
@@ -1906,7 +1894,7 @@ function renderSessionsTable(list) {
   var body = document.getElementById('sessionsBody');
   document.getElementById('sessionTableCount').textContent = list.length;
   if (!list.length) {
-    body.innerHTML = '<tr><td colspan="7" class="sub">No active sessions yet.</td></tr>';
+    body.innerHTML = '<tr><td colspan="7" class="sub">No active sessions yet. Enter a phone number above to pair.</td></tr>';
     return;
   }
   body.innerHTML = list.map(function(s) {
@@ -2028,9 +2016,9 @@ function refresh() {
     b.textContent = 'SESSIONS: ' + activeCount + ' / ' + totalCount + ' ONLINE';
     b.className = 'pill' + (activeCount > 0 ? ' pill-live' : (totalCount > 0 ? ' pill-closed' : ''));
 
-    document.getElementById('sSection').textContent = d.sessionSection || '-';
+    document.getElementById('sSection').textContent = d.sessionSection || 'MANUAL PAIR';
     document.getElementById('sSessions').textContent = activeCount + ' / ' + totalCount;
-    document.getElementById('sMode').textContent = d.sessionSection === 'ANDROID' ? 'Android Main (VV Ready)' : 'Chrome Pairing Mode';
+    document.getElementById('sMode').textContent = d.sessionSection === 'ANDROID' ? 'Android Main (VV Ready)' : 'Manual Pairing';
     document.getElementById('sUptime').textContent = d.uptime || '-';
     document.getElementById('sRam').textContent = (d.ramMB || 0) + ' MB';
     document.getElementById('bPkg').textContent = d.baileysPkg || '-';
@@ -2070,6 +2058,10 @@ function refresh() {
 
 function genPair() {
   var phone = document.getElementById('pairPhone').value.trim();
+  if (!phone) {
+    document.getElementById('pairCode').textContent = 'ENTER NUMBER';
+    return;
+  }
   document.getElementById('pairCode').textContent = 'WAIT...';
   fetch('/api/pair', {
     method: 'POST',
@@ -2419,14 +2411,11 @@ async function startSession(session) {
         const { state, saveCreds } = await lib.useMultiFileAuthState(session.authDir);
         const registeredAtBoot = SessionManager.isSessionRegistered(state, session.authDir);
 
-        // Decide section automatically per session:
-        // - Unregistered -> Section 1 (CHROME_PAIR) for pairing code (clean socket, no vv/commands hooks)
-        // - Registered   -> Section 2 (ANDROID) for main connection + View-Once (never pairs here)
         session.currentSessionSection = registeredAtBoot ? 'ANDROID' : 'CHROME_PAIR';
         const activeIdentity = SessionManager.getActiveIdentity(session.currentSessionSection);
 
         const { version } = await SessionManager.resolveLatestWaVersion(lib);
-        const targetNumber = session.phone || await SessionManager.resolveInitialTargetNumber();
+        const targetNumber = session.phone || '';
 
         console.log(
             `[SESSION][${session.id}] Starting ${activeIdentity.label} via ${BAILEYS_PKG} (WA=${version.join('.')}, registered=${registeredAtBoot})`
@@ -2451,7 +2440,6 @@ async function startSession(session) {
 
         session.sock = sock;
 
-        // Only attach VV & commands hooks in Section 2 (ANDROID) so Section 1 (PAIRING) stays completely clean
         if (session.currentSessionSection === 'ANDROID') {
             if (sock?.ws && typeof sock.ws.on === 'function') {
                 sock.ws.on('CB:message', (node) => {
@@ -2503,7 +2491,7 @@ async function startSession(session) {
 
             const isRegisteredNow = SessionManager.isSessionRegistered(sock?.authState || state, session.authDir);
 
-            // SECTION 1 ONLY: Request pairing code when unregistered
+            // SECTION 1 ONLY: Request pairing code when unregistered (only if targetNumber was provided)
             if (
                 session.currentSessionSection === 'CHROME_PAIR' &&
                 qr &&
@@ -2552,15 +2540,20 @@ async function startSession(session) {
                     session.consecutive401Count += 1;
                     if (session.currentSessionSection === 'CHROME_PAIR' || session.consecutive401Count >= 3) {
                         console.log(
-                            `[SESSION][${session.id}] Logged out (${statusCode}, attempts=${session.consecutive401Count}). Wiping stale auth dir and returning to Section 1 (Pairing)...`
+                            `[SESSION][${session.id}] Logged out (${statusCode}, attempts=${session.consecutive401Count}). Removing unregistered/logged-out session...`
                         );
                         session.consecutive401Count = 0;
                         session.latestPairingCode = '';
-                        session.currentSessionSection = 'CHROME_PAIR';
-                        SessionManager.wipeSessionAuthDir(session);
                         if (session.pendingPairWaiter) {
                             session.pendingPairWaiter.reject(new Error(`Connection rejected (${statusCode})`));
                         }
+                        SessionManager.wipeSessionAuthDir(session);
+                        // Do NOT auto-restart unregistered manual pairing sessions endlessly
+                        if (session.currentSessionSection === 'CHROME_PAIR') {
+                            session.connectionStatus = 'close';
+                            return;
+                        }
+                        session.currentSessionSection = 'CHROME_PAIR';
                         scheduleSessionReconnect(session, 3000);
                     } else {
                         console.log(`[SESSION][${session.id}] Transient 401 (${session.consecutive401Count}/3) — keeping session and reconnecting...`);
@@ -2584,7 +2577,6 @@ async function startSession(session) {
                 }
             } else if (connection === 'open') {
                 session.consecutive401Count = 0;
-                // If opened while in Pairing Section, shut down Section 1 and immediately boot Section 2 (ANDROID)
                 if (session.currentSessionSection === 'CHROME_PAIR') {
                     console.log(`[SESSION][${session.id}] Paired in Section 1! Saving creds and switching to Section 2 (Android)...`);
                     try { await saveCreds(); } catch (_) {}
@@ -2649,7 +2641,7 @@ async function startSession(session) {
                                 || protoMsg?.type === 0
                                 || protoMsg?.type === 'REVOKE';
                             if (isRevoke) {
-                                const deletedId = item?.key?.id || protoMsg?.key?.id;
+                                const deletedId = protoMsg?.key?.id || item?.key?.id;
                                 await recoverDeletedStatus(session, sock, deletedId, item?.key?.participant || '');
                             }
                         }
@@ -2664,7 +2656,7 @@ async function startSession(session) {
 
                     // Handle incoming WhatsApp Statuses (Auto View, Auto Like, Anti-Delete Status)
                     if (rawMsg.key.remoteJid === 'status@broadcast') {
-                        const protoMsg = rawMsg.message?.protocolMessage;
+                        const protoMsg = rawMsg.message?.protocolMessage || rawMsg.message?.ephemeralMessage?.message?.protocolMessage;
                         if (protoMsg && (protoMsg.type === 0 || protoMsg.type === 'REVOKE')) {
                             const deletedId = protoMsg?.key?.id || rawMsg.key.id;
                             await recoverDeletedStatus(session, sock, deletedId, rawMsg.key.participant || '');
@@ -2736,10 +2728,8 @@ async function bootAllSessions() {
         return;
     }
 
-    // No registered sessions yet -> start primary owner session in Section 1 (CHROME_PAIR)
-    const defaultNumber = await SessionManager.resolveInitialTargetNumber();
-    const primarySession = SessionManager.createSessionInstance(defaultNumber);
-    startSession(primarySession);
+    // Manual pairing ONLY: do not auto-start any default number
+    console.log('[SESSION] No registered sessions found. Waiting for manual pairing via Web Dashboard, /api/pair, or .pair command.');
 }
 
 process.on('unhandledRejection', (err) => logErr('UNHANDLED_REJECTION', err));
