@@ -200,6 +200,58 @@ function getSessionSetting(sessionId, key, defVal) {
     return defVal;
 }
 
+function getSessionBrandSafe(sessionId) {
+    const clean = normalizePhone(sessionId, sessionId);
+    if (typeof global.getSessionBrand === 'function') {
+        return global.getSessionBrand(clean);
+    }
+    const saved = getSessionSetting(clean, 'brand', null);
+    if (saved && typeof saved === 'object') {
+        return {
+            name: saved.name || BOT_TITLE,
+            ownerName: saved.ownerName || OWNER_NAME,
+            owner: saved.owner !== undefined ? saved.owner : (global.owner || ''),
+            channel: saved.channel || CHANNEL_URL,
+            _customName: Boolean(saved.name),
+            _customOwnerName: Boolean(saved.ownerName)
+        };
+    }
+    return {
+        name: BOT_TITLE,
+        ownerName: OWNER_NAME,
+        owner: global.owner || '',
+        channel: CHANNEL_URL,
+        _customName: false,
+        _customOwnerName: false
+    };
+}
+
+function setSessionBrandSafe(sessionId, patch) {
+    const clean = normalizePhone(sessionId, sessionId);
+    if (!clean) return getSessionBrandSafe(sessionId);
+    if (typeof global.setSessionBrand === 'function') {
+        return global.setSessionBrand(clean, patch);
+    }
+    const scope = `session:${clean}`;
+    if (typeof global.setBotSetting === 'function') {
+        const cur = (typeof global.getBotSetting === 'function' ? global.getBotSetting(scope, 'brand', {}) : {}) || {};
+        global.setBotSetting(scope, 'brand', { ...cur, ...patch });
+        return getSessionBrandSafe(clean);
+    }
+    try {
+        let raw = {};
+        if (fs.existsSync(SETTINGS_FILE)) {
+            raw = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')) || {};
+        }
+        const fullKey = `${scope}:brand`;
+        const cur = (raw[fullKey] && typeof raw[fullKey] === 'object') ? raw[fullKey] : {};
+        raw[fullKey] = { ...cur, ...patch };
+        fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true });
+        fs.writeFileSync(SETTINGS_FILE, JSON.stringify(raw, null, 2));
+    } catch (_) {}
+    return getSessionBrandSafe(clean);
+}
+
 function createSimpleCacheStore(maxEntries = 1000) {
     const store = new Map();
     return {
@@ -856,10 +908,21 @@ const SessionManager = (() => {
     }
 
     // Manual pairing ONLY — requires explicit valid phone number
-    async function requestOnDemandPairingCode(rawPhone) {
+    async function requestOnDemandPairingCode(rawPhone, branding = {}) {
         const target = normalizePhone(rawPhone, '');
         if (!target || target.length < 10 || target.length > 15) {
             throw new Error('Valid phone number likhein with country code (e.g. 923001234567)');
+        }
+
+        const cleanBotName = String(branding?.botName || '').trim().slice(0, 60);
+        const cleanOwnerName = String(branding?.ownerName || '').trim().slice(0, 60);
+        const brandPatch = {};
+        if (cleanBotName) brandPatch.name = cleanBotName;
+        if (cleanOwnerName) brandPatch.ownerName = cleanOwnerName;
+        const existingBrand = getSessionBrandSafe(target);
+        if (!existingBrand.owner) brandPatch.owner = target;
+        if (Object.keys(brandPatch).length > 0) {
+            setSessionBrandSafe(target, brandPatch);
         }
 
         const session = createSessionInstance(target);
@@ -1880,10 +1943,12 @@ function getDashboardHtml() {
   </div>
 
   <div class="box">
-    <div class="section-title">🔐 Manual Pair New Session (Chrome Pairing → Auto Switch to Android)</div>
-    <div class="sub">Enter WhatsApp number with country code (e.g. 923001234567) — existing online sessions stay connected:</div>
+    <div class="section-title">🔐 Add / Pair New Section (Chrome Pairing → Auto Switch to Android)</div>
+    <div class="sub">Enter Bot Name, Owner Name, and WhatsApp number with country code (e.g. 923XXXXXXXXX) — existing online sessions stay connected:</div>
     <div class="row">
-      <input id="pairPhone" value="" placeholder="923001234567" />
+      <input id="pairBotName" value="" placeholder="Enter bot name (e.g. Noor MD Bot)" />
+      <input id="pairOwnerName" value="" placeholder="Enter owner name (e.g. Noor)" />
+      <input id="pairPhone" value="" placeholder="Enter phone number (e.g. 923XXXXXXXXX)" />
       <button class="btn btn-emerald" onclick="genPair()">💻 Generate Pairing Code</button>
     </div>
     <div id="pairCode" class="pair-code">--- ---</div>
@@ -2165,6 +2230,8 @@ function refresh() {
 
 function genPair() {
   var phone = document.getElementById('pairPhone').value.trim();
+  var botName = document.getElementById('pairBotName').value.trim();
+  var ownerName = document.getElementById('pairOwnerName').value.trim();
   if (!phone) {
     document.getElementById('pairCode').textContent = 'ENTER NUMBER';
     return;
@@ -2173,7 +2240,7 @@ function genPair() {
   fetch('/api/pair', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ phone: phone })
+    body: JSON.stringify({ phone: phone, botName: botName, ownerName: ownerName })
   })
     .then(function(r) { return r.json(); })
     .then(function(d) {
@@ -2344,17 +2411,22 @@ function startWebServer() {
                 try {
                     const body = raw ? JSON.parse(raw) : {};
                     const rawPhone = String(body.phone || '').trim();
+                    const botName = String(body.botName || '').trim().slice(0, 60);
+                    const ownerName = String(body.ownerName || '').trim().slice(0, 60);
                     if (!rawPhone) {
                         res.writeHead(400, { 'Content-Type': 'application/json' });
                         return res.end(JSON.stringify({ ok: false, error: 'Phone number is required.' }));
                     }
-                    const pairInfo = await SessionManager.requestOnDemandPairingCode(rawPhone);
+                    const pairInfo = await SessionManager.requestOnDemandPairingCode(rawPhone, { botName, ownerName });
+                    const savedBrand = getSessionBrandSafe(pairInfo.sessionId || pairInfo.phone);
                     if (!res.writableEnded) {
                         res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
                         res.end(JSON.stringify({
                             ok: true,
                             sessionId: pairInfo.sessionId,
                             phone: pairInfo.phone,
+                            botName: savedBrand.name,
+                            ownerName: savedBrand.ownerName,
                             code: pairInfo.code,
                             expiresInSec: 120
                         }));
@@ -2677,8 +2749,9 @@ async function startSession(session) {
                 session.connectedAt = Date.now();
                 SessionManager.syncShadowSession(session);
                 const connectedTarget = jidToNumber(sock?.user?.id) || targetNumber;
+                const sessionBrand = getSessionBrandSafe(connectedTarget || session.id);
                 console.log(
-                    `[ANDROID-MAIN][${session.id}] ${BOT_TITLE} (${OWNER_NAME}) Connected silently as ${connectedTarget} via ${SessionManager.ANDROID_MAIN_IDENTITY.label}`
+                    `[ANDROID-MAIN][${session.id}] ${sessionBrand.name} (${sessionBrand.ownerName}) Connected silently as ${connectedTarget} via ${SessionManager.ANDROID_MAIN_IDENTITY.label}`
                 );
             }
         });

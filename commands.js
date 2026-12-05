@@ -289,6 +289,8 @@ function setSessionBrand(botNumber, patch) {
   setSetting(scope, 'brand', next)
   return getSessionBrand(botNumber)
 }
+global.getSessionBrand = getSessionBrand
+global.setSessionBrand = setSessionBrand
 
 function brandOf(ctx) { return getSessionBrand(ctx && ctx.botNumber) }
 
@@ -416,9 +418,20 @@ const OWNER_AI_BACKGROUND = [
 
 function buildAiSystemPrompt({ brand, userDetails, isAutoReply = false, senderName = '', ownerDisplay = '' }) {
   const brandLabel = aiAttributionName(brand)
+  const isCustomBrand = Boolean(brand?._customName || brand?._customOwnerName)
+  const backgroundBlock = isCustomBrand
+    ? [
+        'Owner & Bot Background:',
+        `- Bot Name: ${brand?.name || DEFAULT_BRAND_FALLBACK.name}`,
+        `- Owner Name: ${brand?.ownerName || DEFAULT_BRAND_FALLBACK.ownerName}`,
+        '- Languages spoken/understood: Sindhi, Urdu, Hindi, English',
+        '- Practical and direct communication.',
+        '- Never attribute yourself as ChatGPT or OpenAI.'
+      ].join('\n')
+    : OWNER_AI_BACKGROUND
   const lines = [
-    `You are ${brand?.name || 'AITMAD MD BOT'}'s smart WhatsApp assistant (brand/owner attribution: ${brandLabel}).`,
-    OWNER_AI_BACKGROUND
+    `You are ${brand?.name || DEFAULT_BRAND_FALLBACK.name}'s smart WhatsApp assistant (brand/owner attribution: ${brandLabel}).`,
+    backgroundBlock
   ]
 
   if (userDetails) {
@@ -1298,6 +1311,8 @@ module.exports.clearAntiDeleteCache = clearAntiDeleteCache
 module.exports.getSetting = getSetting
 module.exports.setSetting = setSetting
 module.exports.sessionModeKey = sessionModeKey
+module.exports.getSessionBrand = getSessionBrand
+module.exports.setSessionBrand = setSessionBrand
 
 // =====================================================================
 // COMMAND REGISTRY
