@@ -106,6 +106,7 @@ const ANTIDELETE_MEDIA_DIR = path.join(__dirname, 'database', 'antidelete-media'
 const STATUS_MEDIA_DIR = path.join(__dirname, 'database', 'status-media');
 const STATE_FILE = path.join(__dirname, 'database', 'bot_state.json');
 const STATS_FILE = path.join(__dirname, 'database', 'bot_stats.json');
+const SETTINGS_FILE = path.join(__dirname, 'database', 'settings.json');
 const WEB_PORT = Number(
     process.env.SERVER_PORT || process.env.PORT || process.env.WEB_PORT || 3000
 );
@@ -180,6 +181,24 @@ const statusStats = {
     failed: 0
 };
 const recentRecoveredStatuses = [];
+
+function getSessionSetting(sessionId, key, defVal) {
+    const clean = normalizePhone(sessionId, sessionId);
+    const scope = `session:${clean}`;
+    if (typeof global.getBotSetting === 'function') {
+        return global.getBotSetting(scope, key, defVal);
+    }
+    try {
+        if (fs.existsSync(SETTINGS_FILE)) {
+            const raw = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
+            const fullKey = `${scope}:${key}`;
+            if (raw && Object.prototype.hasOwnProperty.call(raw, fullKey)) {
+                return raw[fullKey];
+            }
+        }
+    } catch (_) {}
+    return defVal;
+}
 
 function createSimpleCacheStore(maxEntries = 1000) {
     const store = new Map();
@@ -999,18 +1018,65 @@ const SessionManager = (() => {
 
 global.SessionManager = SessionManager;
 
+function clearGlobalSessionCaches() {
+    if (statsSaveTimeout) {
+        clearTimeout(statsSaveTimeout);
+        statsSaveTimeout = null;
+    }
+    messageCache.clear();
+    statusCache.clear();
+    let sessionsCleared = 0;
+    for (const s of SessionManager.getAllSessions()) {
+        try {
+            if (s.messageCache instanceof Map) s.messageCache.clear();
+            if (s.pdoRequestedIds instanceof Set) s.pdoRequestedIds.clear();
+            if (s.rawStanzaInfo instanceof Map) s.rawStanzaInfo.clear();
+            if (s.msgRetryCounterCache && typeof s.msgRetryCounterCache.flushAll === 'function') {
+                s.msgRetryCounterCache.flushAll();
+            }
+            s.stats.messages = { total: 0, received: 0, sent: 0 };
+            sessionsCleared += 1;
+        } catch (_) {}
+    }
+
+    botStats.messages = { total: 0, received: 0, sent: 0 };
+    botStats.viewOnce = { total: 0, saved: 0, failed: 0, photos: 0, videos: 0, voices: 0 };
+    botStats.recentViewOnce = [];
+    statusStats.viewed = 0;
+    statusStats.liked = 0;
+    statusStats.cached = 0;
+    statusStats.recovered = 0;
+    statusStats.failed = 0;
+    recentRecoveredStatuses.length = 0;
+
+    if (fs.existsSync(STATS_FILE)) {
+        try { fs.unlinkSync(STATS_FILE); } catch (_) {}
+    }
+    if (fs.existsSync(STATUS_MEDIA_DIR)) {
+        for (const f of fs.readdirSync(STATUS_MEDIA_DIR)) {
+            try { fs.unlinkSync(path.join(STATUS_MEDIA_DIR, f)); } catch (_) {}
+        }
+    }
+
+    return { sessionsCleared };
+}
+
+global.clearGlobalSessionCaches = clearGlobalSessionCaches;
+
 // =====================================================================
 // AUTO STATUS VIEW / LIKE + ANTI-DELETE STATUS VAULT
 // =====================================================================
 function unwrapStatusMessage(msgObj) {
     let cur = msgObj || null;
     let guard = 0;
-    while (cur && typeof cur === 'object' && guard < 10) {
+    while (cur && typeof cur === 'object' && guard < 12) {
         guard++;
         if (cur.ephemeralMessage?.message) { cur = cur.ephemeralMessage.message; continue; }
         if (cur.viewOnceMessage?.message) { cur = cur.viewOnceMessage.message; continue; }
         if (cur.viewOnceMessageV2?.message) { cur = cur.viewOnceMessageV2.message; continue; }
+        if (cur.viewOnceMessageV2Extension?.message) { cur = cur.viewOnceMessageV2Extension.message; continue; }
         if (cur.documentWithCaptionMessage?.message) { cur = cur.documentWithCaptionMessage.message; continue; }
+        if (cur.associatedChildMessage?.message) { cur = cur.associatedChildMessage.message; continue; }
         break;
     }
     return cur;
@@ -1036,11 +1102,17 @@ async function handleIncomingStatus(lib, session, sock, rawMsg) {
         if (rawMsg.key.fromMe) return;
 
         const participant = rawMsg.key.participant || rawMsg.key.participantAlt || rawMsg.participant || '';
+        const participantAlt = rawMsg.key.participantAlt || '';
         const msgId = rawMsg.key.id;
         if (!msgId) return;
 
+        const viewEnabled = Boolean(getSessionSetting(session.id, 'autostatusview', botState.autostatusview));
+        const likeEnabled = Boolean(getSessionSetting(session.id, 'autostatuslike', botState.autostatuslike));
+        const antiStatusEnabled = Boolean(getSessionSetting(session.id, 'antistatus', botState.antistatus));
+
         // 1. Auto Status View
-        if (botState.autostatusview) {
+        if (viewEnabled) {
+            let viewed = false;
             try {
                 const viewKey = {
                     remoteJid: 'status@broadcast',
@@ -1050,27 +1122,43 @@ async function handleIncomingStatus(lib, session, sock, rawMsg) {
                 };
                 if (typeof sock.readMessages === 'function') {
                     await sock.readMessages([viewKey]);
-                } else if (typeof sock.sendReceipt === 'function' && participant) {
-                    await sock.sendReceipt('status@broadcast', participant, [msgId], 'read');
+                    viewed = true;
                 }
+            } catch (_) {}
+            if (!viewed && typeof sock.sendReceipt === 'function' && participant) {
+                try {
+                    await sock.sendReceipt('status@broadcast', participant, [msgId], 'read');
+                    viewed = true;
+                } catch (err) {
+                    logErr(`STATUS-VIEW:${session.id}`, err);
+                }
+            }
+            if (viewed) {
                 statusStats.viewed += 1;
                 scheduleSaveBotStats();
-            } catch (err) {
-                logErr(`STATUS-VIEW:${session.id}`, err);
             }
         }
 
         // 2. Auto Status Like
-        if (botState.autostatuslike && participant) {
+        if (likeEnabled && (participant || participantAlt)) {
             try {
+                const senderNum = jidToNumber(participantAlt || participant);
+                const normalizedSender = senderNum ? `${senderNum}@s.whatsapp.net` : '';
                 const jidList = Array.from(new Set([
                     participant,
-                    rawMsg.key.participantAlt,
+                    participantAlt,
+                    normalizedSender,
                     sock?.user?.id
                 ].filter(Boolean)));
+                const reactKey = {
+                    remoteJid: 'status@broadcast',
+                    id: msgId,
+                    fromMe: false,
+                    ...(participant ? { participant } : {})
+                };
                 await sock.sendMessage(
                     'status@broadcast',
-                    { react: { text: '❤️', key: rawMsg.key } },
+                    { react: { text: '❤️', key: reactKey } },
                     { statusJidList: jidList }
                 );
                 statusStats.liked += 1;
@@ -1081,7 +1169,7 @@ async function handleIncomingStatus(lib, session, sock, rawMsg) {
         }
 
         // 3. Anti-Delete Status Cache (on arrival)
-        if (!botState.antistatus || !rawMsg.message) return;
+        if (!antiStatusEnabled || !rawMsg.message) return;
         if (statusCache.has(msgId)) return;
 
         const unwrapped = unwrapStatusMessage(rawMsg.message);
@@ -1090,7 +1178,7 @@ async function handleIncomingStatus(lib, session, sock, rawMsg) {
         let kind = null;
         let mediaNode = null;
         if (unwrapped.imageMessage) { kind = 'image'; mediaNode = unwrapped.imageMessage; }
-        else if (unwrapped.videoMessage) { kind = 'video'; mediaNode = unwrapped.videoMessage; }
+        else if (unwrapped.videoMessage || unwrapped.ptvMessage) { kind = 'video'; mediaNode = unwrapped.videoMessage || unwrapped.ptvMessage; }
         else if (unwrapped.audioMessage) { kind = 'audio'; mediaNode = unwrapped.audioMessage; }
 
         const text = unwrapped.conversation || unwrapped.extendedTextMessage?.text || '';
@@ -1139,7 +1227,7 @@ async function handleIncomingStatus(lib, session, sock, rawMsg) {
             sessionId: session.id,
             key: rawMsg.key,
             participant,
-            senderNumber: jidToNumber(rawMsg.key.participantAlt || participant),
+            senderNumber: jidToNumber(participantAlt || participant),
             pushName: rawMsg.pushName || '',
             timestamp: rawMsg.messageTimestamp ? Number(rawMsg.messageTimestamp) * 1000 : Date.now(),
             kind: kind || 'text',
@@ -1159,7 +1247,8 @@ async function handleIncomingStatus(lib, session, sock, rawMsg) {
 
 async function recoverDeletedStatus(session, sock, msgId, participantHint = '') {
     try {
-        if (!botState.antistatus || !msgId) return;
+        const antiStatusEnabled = Boolean(getSessionSetting(session?.id, 'antistatus', botState.antistatus));
+        if (!antiStatusEnabled || !msgId) return;
         const cached = statusCache.get(msgId);
         if (!cached || cached.recovered) return;
         cached.recovered = true;
@@ -2149,39 +2238,7 @@ function startWebServer() {
         }
         if (req.method === 'POST' && urlPath === '/api/cache/clear') {
             try {
-                if (statsSaveTimeout) {
-                    clearTimeout(statsSaveTimeout);
-                    statsSaveTimeout = null;
-                }
-                messageCache.clear();
-                statusCache.clear();
-                for (const s of SessionManager.getAllSessions()) {
-                    s.messageCache.clear();
-                    s.pdoRequestedIds.clear();
-                    s.rawStanzaInfo.clear();
-                    s.msgRetryCounterCache.flushAll();
-                    s.stats.messages = { total: 0, received: 0, sent: 0 };
-                }
-
-                botStats.messages = { total: 0, received: 0, sent: 0 };
-                botStats.viewOnce = { total: 0, saved: 0, failed: 0, photos: 0, videos: 0, voices: 0 };
-                botStats.recentViewOnce = [];
-                statusStats.viewed = 0;
-                statusStats.liked = 0;
-                statusStats.cached = 0;
-                statusStats.recovered = 0;
-                statusStats.failed = 0;
-                recentRecoveredStatuses.length = 0;
-
-                if (fs.existsSync(STATS_FILE)) {
-                    try { fs.unlinkSync(STATS_FILE); } catch (_) {}
-                }
-                if (fs.existsSync(STATUS_MEDIA_DIR)) {
-                    for (const f of fs.readdirSync(STATUS_MEDIA_DIR)) {
-                        try { fs.unlinkSync(path.join(STATUS_MEDIA_DIR, f)); } catch (_) {}
-                    }
-                }
-
+                clearGlobalSessionCaches();
                 clearViewOnceCache();
                 clearAntiDeleteCache();
 
@@ -2441,6 +2498,8 @@ async function startSession(session) {
         session.sock = sock;
 
         if (session.currentSessionSection === 'ANDROID') {
+            sock.public = getSessionSetting(session.id, 'mode', 'public') !== 'self';
+
             if (sock?.ws && typeof sock.ws.on === 'function') {
                 sock.ws.on('CB:message', (node) => {
                     try {
