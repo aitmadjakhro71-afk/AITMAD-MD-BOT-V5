@@ -500,7 +500,7 @@ function isMetaAiPlaceholder(text) {
   return false
 }
 
-async function askKeylessAiFallback(promptText, systemPrompt = '') {
+async function askKeylessAiFallback(promptText, systemPrompt = '', timeoutMs = 10000) {
   const sys = systemPrompt || `${OWNER_AI_BACKGROUND}\nYou are a helpful, concise WhatsApp assistant. Reply in the same language as the user.`
   try {
     const res = await axios.post(
@@ -510,17 +510,18 @@ async function askKeylessAiFallback(promptText, systemPrompt = '') {
           { role: 'system', content: sys },
           { role: 'user', content: promptText }
         ],
-        model: 'openai'
+        model: 'openai',
+        seed: Math.floor(Math.random() * 100000)
       },
-      { timeout: 12000, headers: { 'Content-Type': 'application/json', 'User-Agent': DL_UA } }
+      { timeout: timeoutMs, headers: { 'Content-Type': 'application/json', 'User-Agent': DL_UA } }
     )
     const out = typeof res.data === 'string' ? res.data.trim() : (res.data?.choices?.[0]?.message?.content || '').trim()
-    if (out) return out
+    if (out && !out.startsWith('<')) return out
   } catch (_) {}
   try {
     const combined = `${sys}\n\nUser: ${promptText}`
     const res = await axios.get(`https://text.pollinations.ai/${encodeURIComponent(combined)}`, {
-      timeout: 12000,
+      timeout: timeoutMs,
       headers: { 'User-Agent': DL_UA }
     })
     const out = String(res.data || '').trim()
@@ -529,7 +530,7 @@ async function askKeylessAiFallback(promptText, systemPrompt = '') {
   throw new Error('AI response nahi mila — thodi der baad dobara try karein.')
 }
 
-async function askMetaAI(sock, promptText, timeoutMs = 12000, systemPrompt = '', settleMs = 900) {
+async function askMetaAI(sock, promptText, timeoutMs = 9000, systemPrompt = '', settleMs = 600) {
   const botKey = norm(sock?.user?.id || 'default')
   const fullPrompt = systemPrompt ? `${systemPrompt}\n\nUser message: ${promptText}` : promptText
   const runViaMeta = () => new Promise((resolve, reject) => {
@@ -839,7 +840,12 @@ async function handleMessage(bad, m, chatUpdate, store) {
               ownerDisplay
             })
             const userMsg = `Sender (${pushname}): "${body.trim().slice(0, 600)}"`
-            const aiResponse = await askMetaAI(bad, userMsg, 6000, sysPrompt, 700)
+            let aiResponse = ''
+            try {
+              aiResponse = await askKeylessAiFallback(userMsg, sysPrompt, 6500)
+            } catch (_) {
+              aiResponse = await askMetaAI(bad, userMsg, 5500, sysPrompt, 500)
+            }
             if (aiResponse) {
               await bad.sendMessage(from, { text: formatAiResponse(aiResponse, sessionBrand) }, { quoted: m })
             }
@@ -1565,7 +1571,7 @@ function boldAll(teks) {
 async function showProgress(ctx, label) {
   const bar = (pct) => '█'.repeat(Math.round(pct / 10)) + '░'.repeat(10 - Math.round(pct / 10))
   const frame = (pct) => `⏳ *${label}* loading...\n[${bar(pct)}] ${pct}%`
-  const steps = [0, 20, 40, 60, 80, 90]
+  const steps = [0, 25, 50, 75, 95]
   let key = null
   try {
     const sent = await ctx.send({ text: frame(0) })
@@ -1579,7 +1585,7 @@ async function showProgress(ctx, label) {
       i += 1
       try { await ctx.bad.sendMessage(ctx.from, { text: frame(steps[i]), edit: key }) } catch (_) {}
     }
-  }, 400)
+  }, 1200)
   return async (ok = true) => {
     stopped = true
     clearInterval(timer)
@@ -1669,7 +1675,8 @@ cmd('setownername', async (ctx) => {
 })
 
 cmd('setownernumber', async (ctx) => {
-  const digits = (ctx.text || '').replace(/[^0-9]/g, '')
+  let digits = (ctx.text || '').replace(/[^0-9]/g, '')
+  if (digits.startsWith('0') && digits.length === 11) digits = '92' + digits.slice(1)
   if (!digits || digits.length < 7 || digits.length > 15) {
     const cur = brandOf(ctx)
     return ctx.reply(`Usage: ${ctx.prefix}setownernumber <number>\nExample: ${ctx.prefix}setownernumber 923001234567\nCurrent (this session): ${cur.owner ? `+${norm(cur.owner)}` : 'Not set'}`)
@@ -1775,24 +1782,27 @@ cmd(['clearalldata', 'clearcache', 'cleandata'], async (ctx) => {
 
 // ---------- AI, .DETAILS, AUTO-REPLY, AUTO-VV & STATUS CONTROL COMMANDS ----------
 cmd(['details', 'mydetails', 'setdetails'], async (ctx) => {
-  const raw = (ctx.text || '').trim()
-  const current = getUserDetails(ctx.senderNumber)
+  const mentioned = ctx.m.mentionedJid && ctx.m.mentionedJid[0] ? norm(ctx.m.mentionedJid[0]) : ''
+  const targetNum = (mentioned && ctx.isCreator) ? mentioned : ctx.senderNumber
+  const isOther = targetNum !== ctx.senderNumber
+  const raw = (ctx.text || '').replace(/@\d+/g, '').trim()
+  const current = getUserDetails(targetNum)
   if (!raw) {
     if (!current) {
       return ctx.reply(
-        `📝 *Personal Details Memory*\n\nAapki koi details abhi saved nahi hain.\n` +
+        `📝 *Personal Details Memory*\n\n${isOther ? `@${targetNum} ki` : 'Aapki'} koi details abhi saved nahi hain.\n` +
         `Usage: ${ctx.prefix}details <your routine, wake-up time, preferences, notes>\n` +
         `Example: ${ctx.prefix}details Main subah 7 baje uthta hun, Urdu pasand hai, mobile developer hun.`
       )
     }
-    return ctx.reply(`📝 *Aapki Saved Details:*\n\n${current}\n\nUpdate karne ke liye: ${ctx.prefix}details <new details>\nClear karne ke liye: ${ctx.prefix}details clear`)
+    return ctx.reply(`📝 *${isOther ? `@${targetNum} ki` : 'Aapki'} Saved Details:*\n\n${current}\n\nUpdate karne ke liye: ${ctx.prefix}details <new details>\nClear karne ke liye: ${ctx.prefix}details clear`)
   }
   if (/^(clear|reset|delete|remove)$/i.test(raw)) {
-    setUserDetails(ctx.senderNumber, '')
-    return ctx.reply('🗑️ Aapki saved details clear kar di gayi hain.')
+    setUserDetails(targetNum, '')
+    return ctx.reply(`🗑️ ${isOther ? `@${targetNum} ki` : 'Aapki'} saved details clear kar di gayi hain.`)
   }
-  const saved = setUserDetails(ctx.senderNumber, raw)
-  await ctx.reply(`✅ *Aapki Details Save Ho Gayi Hain:*\n\n${saved}\n\n🤖 AI aur Auto-Reply ab aapke hisab se jawab denge.`)
+  const saved = setUserDetails(targetNum, raw)
+  await ctx.reply(`✅ *${isOther ? `@${targetNum} ki` : 'Aapki'} Details Save Ho Gayi Hain:*\n\n${saved}\n\n🤖 AI aur Auto-Reply ab is user ke hisab se jawab denge.`)
 })
 
 cmd(['ai', 'metaai', 'ask'], async (ctx) => {
@@ -2120,6 +2130,7 @@ const DL_MAX_BYTES = 16 * 1024 * 1024
 const DOC_MAX_BYTES = 60 * 1024 * 1024
 
 function dlTmpPath(ext) {
+  try { fs.mkdirSync(DL_TMP_DIR, { recursive: true }) } catch (_) {}
   return path.join(DL_TMP_DIR, `dl-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${ext}`)
 }
 function rmTmp(p) { try { if (p) fs.unlinkSync(p) } catch (_) {} }
@@ -2156,16 +2167,21 @@ async function dlToFileOnce(url, ext, maxBytes = DL_MAX_BYTES, extraHeaders = {}
     resetIdle()
     const res = await axios.get(url, {
       responseType: 'stream',
-      timeout: 25000,
-      maxRedirects: 5,
+      timeout: 30000,
+      maxRedirects: 8,
       signal: controller.signal,
-      headers: { 'User-Agent': DL_UA, Referer: 'https://www.google.com/', ...extraHeaders }
+      headers: { 'User-Agent': DL_UA, Accept: '*/*', ...extraHeaders }
     })
 
     const ct = String(res.headers?.['content-type'] || '').toLowerCase()
     if (ct.includes('text/html')) {
       try { res.data.destroy() } catch (_) {}
       throw new Error('HTML_RESPONSE')
+    }
+    const expectedLen = Number(res.headers?.['content-length'] || 0)
+    if (expectedLen > maxBytes) {
+      try { res.data.destroy() } catch (_) {}
+      throw new Error('TOO_BIG')
     }
 
     const ws = fs.createWriteStream(file)
@@ -2193,8 +2209,9 @@ async function dlToFileOnce(url, ext, maxBytes = DL_MAX_BYTES, extraHeaders = {}
       res.data.on('aborted', () => doneErr(new Error('STREAM_ABORTED')))
       res.data.on('error', doneErr)
       ws.on('error', doneErr)
+      ws.on('close', doneOk)
       ws.on('finish', () => {
-        ws.close(() => doneOk())
+        try { ws.close() } catch (_) { doneOk() }
       })
       res.data.pipe(ws)
     })
@@ -2202,6 +2219,9 @@ async function dlToFileOnce(url, ext, maxBytes = DL_MAX_BYTES, extraHeaders = {}
     const finalSize = fs.existsSync(file) ? fs.statSync(file).size : 0
     if (!finalSize || finalSize < 512) {
       throw new Error('EMPTY_FILE')
+    }
+    if (expectedLen > 0 && finalSize < expectedLen * 0.95) {
+      throw new Error('TRUNCATED_FILE')
     }
     return { file, size: finalSize }
   } catch (e) {
@@ -2273,8 +2293,8 @@ function execYtDlpFile(ytUrl, isAudio = true) {
     const ext = isAudio ? 'mp3' : 'mp4'
     const outPath = dlTmpPath(ext)
     const args = isAudio
-      ? ['--no-playlist', '--socket-timeout', '15', '-x', '--audio-format', 'mp3', '--audio-quality', '128K', '--max-filesize', '16M', '-o', outPath, ytUrl]
-      : ['--no-playlist', '--socket-timeout', '15', '-f', 'best[ext=mp4][filesize<16M]/18/best[ext=mp4]', '--max-filesize', '16M', '-o', outPath, ytUrl]
+      ? ['--no-playlist', '--socket-timeout', '15', '-x', '--audio-format', 'mp3', '--audio-quality', '128K', '-o', outPath, ytUrl]
+      : ['--no-playlist', '--socket-timeout', '15', '-f', 'best[ext=mp4][filesize<16M]/18/best[ext=mp4]/best', '-o', outPath, ytUrl]
 
     execFile('yt-dlp', args, { timeout: 45000 }, (err) => {
       if (err) {
@@ -2627,8 +2647,9 @@ async function sendDlAudio(ctx, mediaUrl, title, asDocument) {
   try {
     const head = assertRealMedia(dl.file, dl.size, mediaUrl)
     const isMp4 = head.toString('ascii', 4, 8) === 'ftyp'
-    const ext = isMp4 ? 'mp4' : 'mp3'
-    const mime = isMp4 ? 'audio/mp4' : 'audio/mpeg'
+    const isWebm = head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3
+    const ext = isMp4 ? 'mp4' : (isWebm ? 'webm' : 'mp3')
+    const mime = isMp4 ? 'audio/mp4' : (isWebm ? 'audio/webm' : 'audio/mpeg')
     const name = `${(title || 'audio').replace(/[\\/:*?"<>|]/g, '')}.${ext}`
     const buf = readDlBuffer(dl.file)
     if (asDocument) await ctx.send({ document: buf, mimetype: mime, fileName: name })
@@ -3409,8 +3430,8 @@ async function fetchDirectGoogleTts(speechText, gLang) {
   const chunks = splitTtsChunks(speechText, 180)
   if (!chunks.length) return null
   const endpoints = [
-    (q) => `https://translate.googleapis.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(q)}&tl=${encodeURIComponent(gLang)}&client=gtx`,
     (q) => `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(q)}&tl=${encodeURIComponent(gLang)}&client=tw-ob`,
+    (q) => `https://translate.googleapis.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(q)}&tl=${encodeURIComponent(gLang)}&client=gtx`,
     (q) => `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(q)}&tl=${encodeURIComponent(gLang)}&client=dict-chrome-ex`
   ]
   for (const buildUrl of endpoints) {
@@ -3439,9 +3460,9 @@ async function convertAudioToOpusPtt(inputBuf, inputExt = 'mp3') {
     fs.writeFileSync(inFile, inputBuf)
     await new Promise((resolve, reject) => {
       execFile('ffmpeg', [
-        '-y', '-i', inFile,
-        '-ar', '24000', '-ac', '1',
-        '-c:a', 'libopus', '-b:a', '48k', '-vbr', 'on', '-compression_level', '10', '-application', 'voip',
+        '-y', '-i', inFile, '-vn',
+        '-ar', '48000', '-ac', '1',
+        '-c:a', 'libopus', '-b:a', '64k', '-vbr', 'on', '-application', 'voip',
         outFile
       ], { timeout: 25000 }, (err) => (err ? reject(err) : resolve()))
     })
@@ -3475,26 +3496,33 @@ async function synthesizeTtsAudio(speechText, lang) {
     try {
       fs.mkdirSync(tmpDir, { recursive: true })
       const tts = new msedge.MsEdgeTTS()
-      await tts.setMetadata(edgeVoice, msedge.OUTPUT_FORMAT?.AUDIO_24KHZ_48KBITRATE_MONO_MP3 || 'audio-24khz-48kbitrate-mono-mp3')
-      if (typeof tts.toStream === 'function') {
-        const { audioStream } = tts.toStream(speechText)
-        const chunks = []
-        await new Promise((resolve, reject) => {
-          audioStream.on('data', (c) => chunks.push(c))
-          audioStream.on('end', resolve)
-          audioStream.on('close', resolve)
-          audioStream.on('error', reject)
-        })
-        const buf = Buffer.concat(chunks)
-        if (buf && buf.length > 100) rawAudio = buf
-      } else if (typeof tts.toFile === 'function') {
-        const out = await tts.toFile(tmpDir, speechText)
-        const filePath = typeof out === 'string' ? out : (out?.audioFilePath || path.join(tmpDir, 'audio.mp3'))
-        if (fs.existsSync(filePath)) {
-          const buf = fs.readFileSync(filePath)
-          if (buf && buf.length > 100) rawAudio = buf
-        }
-      }
+      await Promise.race([
+        (async () => {
+          await tts.setMetadata(edgeVoice, msedge.OUTPUT_FORMAT?.AUDIO_24KHZ_48KBITRATE_MONO_MP3 || 'audio-24khz-48kbitrate-mono-mp3')
+          if (typeof tts.toStream === 'function') {
+            const streamRes = tts.toStream(speechText)
+            const audioStream = streamRes?.audioStream || streamRes
+            if (!audioStream || typeof audioStream.on !== 'function') throw new Error('Invalid msedge stream')
+            const chunks = []
+            await new Promise((resolve, reject) => {
+              audioStream.on('data', (c) => chunks.push(c))
+              audioStream.on('end', resolve)
+              audioStream.on('close', resolve)
+              audioStream.on('error', reject)
+            })
+            const buf = Buffer.concat(chunks)
+            if (buf && buf.length > 100) rawAudio = buf
+          } else if (typeof tts.toFile === 'function') {
+            const out = await tts.toFile(tmpDir, speechText)
+            const filePath = typeof out === 'string' ? out : (out?.audioFilePath || path.join(tmpDir, 'audio.mp3'))
+            if (fs.existsSync(filePath)) {
+              const buf = fs.readFileSync(filePath)
+              if (buf && buf.length > 100) rawAudio = buf
+            }
+          }
+        })(),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('msedge timeout')), 10000))
+      ])
     } catch (_) {} finally {
       try { fs.rmSync(tmpDir, { recursive: true, force: true }) } catch (_) {}
     }

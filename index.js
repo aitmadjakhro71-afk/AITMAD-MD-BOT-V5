@@ -568,6 +568,7 @@ const SessionManager = (() => {
             pendingPairWaiter: null,
             connectedAt: null,
             pdoRequestedIds: new Set(),
+            seenStatusIds: new Set(),
             lastSessionHealAt: new Map(),
             rawStanzaInfo: new Map(),
             messageCache: new Map(),
@@ -1110,11 +1111,21 @@ async function handleIncomingStatus(lib, session, sock, rawMsg) {
         const likeEnabled = Boolean(getSessionSetting(session.id, 'autostatuslike', botState.autostatuslike));
         const antiStatusEnabled = Boolean(getSessionSetting(session.id, 'antistatus', botState.antistatus));
 
+        if (!(session.seenStatusIds instanceof Set)) session.seenStatusIds = new Set();
+        const alreadyInteracted = session.seenStatusIds.has(msgId);
+        if (!alreadyInteracted) {
+            session.seenStatusIds.add(msgId);
+            if (session.seenStatusIds.size > 600) {
+                session.seenStatusIds.delete(session.seenStatusIds.values().next().value);
+            }
+        }
+
         // 1. Auto Status View
-        if (viewEnabled) {
+        if (viewEnabled && !alreadyInteracted) {
             let viewed = false;
             try {
                 const viewKey = {
+                    ...rawMsg.key,
                     remoteJid: 'status@broadcast',
                     id: msgId,
                     fromMe: false,
@@ -1125,9 +1136,9 @@ async function handleIncomingStatus(lib, session, sock, rawMsg) {
                     viewed = true;
                 }
             } catch (_) {}
-            if (!viewed && typeof sock.sendReceipt === 'function' && participant) {
+            if (!viewed && typeof sock.sendReceipt === 'function' && (participant || participantAlt)) {
                 try {
-                    await sock.sendReceipt('status@broadcast', participant, [msgId], 'read');
+                    await sock.sendReceipt('status@broadcast', participant || participantAlt, [msgId], 'read');
                     viewed = true;
                 } catch (err) {
                     logErr(`STATUS-VIEW:${session.id}`, err);
@@ -1140,17 +1151,20 @@ async function handleIncomingStatus(lib, session, sock, rawMsg) {
         }
 
         // 2. Auto Status Like
-        if (likeEnabled && (participant || participantAlt)) {
+        if (likeEnabled && !alreadyInteracted && (participant || participantAlt)) {
             try {
                 const senderNum = jidToNumber(participantAlt || participant);
                 const normalizedSender = senderNum ? `${senderNum}@s.whatsapp.net` : '';
+                const ownNum = jidToNumber(sock?.user?.id || session?.phone || '');
+                const normalizedOwn = ownNum ? `${ownNum}@s.whatsapp.net` : '';
                 const jidList = Array.from(new Set([
                     participant,
                     participantAlt,
                     normalizedSender,
-                    sock?.user?.id
+                    normalizedOwn
                 ].filter(Boolean)));
                 const reactKey = {
+                    ...rawMsg.key,
                     remoteJid: 'status@broadcast',
                     id: msgId,
                     fromMe: false,
@@ -1169,7 +1183,11 @@ async function handleIncomingStatus(lib, session, sock, rawMsg) {
         }
 
         // 3. Anti-Delete Status Cache (on arrival)
-        if (!antiStatusEnabled || !rawMsg.message) return;
+        if (!rawMsg.message) {
+            requestResendIfEmpty(session, sock, rawMsg);
+            return;
+        }
+        if (!antiStatusEnabled) return;
         if (statusCache.has(msgId)) return;
 
         const unwrapped = unwrapStatusMessage(rawMsg.message);
@@ -2692,16 +2710,25 @@ async function startSession(session) {
                             });
                         }
 
-                        // Anti-Delete Status recovery on REVOKE update
+                        // Status view/like/cache + Anti-Delete Status recovery on update
                         const remoteJid = item?.key?.remoteJid;
                         if (remoteJid === 'status@broadcast' && !item?.key?.fromMe) {
-                            const protoMsg = item?.update?.message?.protocolMessage;
+                            const protoMsg = item?.update?.message?.protocolMessage
+                                || item?.update?.message?.ephemeralMessage?.message?.protocolMessage
+                                || item?.message?.protocolMessage;
                             const isRevoke = item?.update?.messageStubType === REVOKE_STUB
+                                || item?.update?.messageStubType === 1
                                 || protoMsg?.type === 0
                                 || protoMsg?.type === 'REVOKE';
                             if (isRevoke) {
                                 const deletedId = protoMsg?.key?.id || item?.key?.id;
                                 await recoverDeletedStatus(session, sock, deletedId, item?.key?.participant || '');
+                            } else if (msgObj) {
+                                await handleIncomingStatus(lib, session, sock, {
+                                    key: item.key,
+                                    message: msgObj,
+                                    pushName: item?.pushName || ''
+                                });
                             }
                         }
                     }
