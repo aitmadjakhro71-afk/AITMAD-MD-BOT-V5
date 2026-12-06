@@ -200,12 +200,24 @@ function getSessionSetting(sessionId, key, defVal) {
     return defVal;
 }
 
+const SESSION_BRANDS_FILE = path.join(__dirname, 'database', 'session_brands.json');
+
 function getSessionBrandSafe(sessionId) {
     const clean = normalizePhone(sessionId, sessionId);
     if (typeof global.getSessionBrand === 'function') {
         return global.getSessionBrand(clean);
     }
-    const saved = getSessionSetting(clean, 'brand', null);
+    let diskBrand = null;
+    try {
+        if (fs.existsSync(SESSION_BRANDS_FILE)) {
+            const raw = JSON.parse(fs.readFileSync(SESSION_BRANDS_FILE, 'utf8'));
+            if (raw && typeof raw[clean] === 'object') diskBrand = raw[clean];
+        }
+    } catch (_) {}
+    const fromSetting = getSessionSetting(clean, 'brand', null);
+    const saved = (fromSetting && typeof fromSetting === 'object')
+        ? { ...(diskBrand || {}), ...fromSetting }
+        : diskBrand;
     if (saved && typeof saved === 'object') {
         return {
             name: saved.name || BOT_TITLE,
@@ -236,7 +248,6 @@ function setSessionBrandSafe(sessionId, patch) {
     if (typeof global.setBotSetting === 'function') {
         const cur = (typeof global.getBotSetting === 'function' ? global.getBotSetting(scope, 'brand', {}) : {}) || {};
         global.setBotSetting(scope, 'brand', { ...cur, ...patch });
-        return getSessionBrandSafe(clean);
     }
     try {
         let raw = {};
@@ -248,6 +259,16 @@ function setSessionBrandSafe(sessionId, patch) {
         raw[fullKey] = { ...cur, ...patch };
         fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true });
         fs.writeFileSync(SETTINGS_FILE, JSON.stringify(raw, null, 2));
+    } catch (_) {}
+    try {
+        let bRaw = {};
+        if (fs.existsSync(SESSION_BRANDS_FILE)) {
+            bRaw = JSON.parse(fs.readFileSync(SESSION_BRANDS_FILE, 'utf8')) || {};
+        }
+        const bCur = (bRaw[clean] && typeof bRaw[clean] === 'object') ? bRaw[clean] : {};
+        bRaw[clean] = { ...bCur, ...patch };
+        fs.mkdirSync(path.dirname(SESSION_BRANDS_FILE), { recursive: true });
+        fs.writeFileSync(SESSION_BRANDS_FILE, JSON.stringify(bRaw, null, 2));
     } catch (_) {}
     return getSessionBrandSafe(clean);
 }
@@ -351,6 +372,7 @@ const botState = {
     prefix: '.',
     isPublic: true,
     owners: [],
+    autovv: true,
     autostatusview: true,
     autostatuslike: true,
     antistatus: true
@@ -381,6 +403,7 @@ function loadBotState() {
         if (!Array.isArray(botState.owners)) {
             botState.owners = [];
         }
+        if (typeof botState.autovv !== 'boolean') botState.autovv = true;
         if (typeof botState.autostatusview !== 'boolean') botState.autostatusview = true;
         if (typeof botState.autostatuslike !== 'boolean') botState.autostatuslike = true;
         if (typeof botState.antistatus !== 'boolean') botState.antistatus = true;
@@ -858,9 +881,14 @@ const SessionManager = (() => {
             ? fs.readdirSync(PAIR_SESSIONS_DIR).length
             : 0;
         const registered = isSessionRegistered(null, session?.authDir);
+        const sBrand = getSessionBrandSafe(session?.id || session?.phone || '');
+        const sAutovv = Boolean(getSessionSetting(session?.id || '', 'autovv', botState.autovv));
         return {
             sessionId: session?.id || '',
             phone: session?.phone || '',
+            botName: sBrand.name,
+            ownerName: sBrand.ownerName,
+            autovv: sAutovv,
             connectedNumber: session?.sock?.user?.id ? jidToNumber(session.sock.user.id) : '',
             connectedName: session?.sock?.user?.name || session?.sock?.user?.verifiedName || '',
             section: active.section,
@@ -1676,6 +1704,7 @@ function getCombinedStatsPayload(requestedSessionId = '') {
         cacheLimit: MAX_GLOBAL_CACHE_ITEMS,
         messages: { ...botStats.messages },
         statusSettings: {
+            autovv: Boolean(botState.autovv),
             autostatusview: Boolean(botState.autostatusview),
             autostatuslike: Boolean(botState.autostatuslike),
             antistatus: Boolean(botState.antistatus)

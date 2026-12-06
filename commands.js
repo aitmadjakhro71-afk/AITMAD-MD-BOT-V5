@@ -265,10 +265,36 @@ function isOwnerNumber(num) {
   return ownerList.some((o) => norm(o) === norm(num))
 }
 
+const SESSION_BRANDS_FILE = path.join(__dirname, 'database', 'session_brands.json')
+const sessionBrandsCache = new Map()
+function loadSessionBrandsFromDisk() {
+  try {
+    if (!fs.existsSync(SESSION_BRANDS_FILE)) return
+    const raw = JSON.parse(fs.readFileSync(SESSION_BRANDS_FILE, 'utf8'))
+    if (raw && typeof raw === 'object') {
+      for (const [k, v] of Object.entries(raw)) {
+        if (k && v && typeof v === 'object') sessionBrandsCache.set(k, v)
+      }
+    }
+  } catch (_) {}
+}
+function saveSessionBrandsToDisk() {
+  try {
+    fs.mkdirSync(path.dirname(SESSION_BRANDS_FILE), { recursive: true })
+    fs.writeFileSync(SESSION_BRANDS_FILE, JSON.stringify(Object.fromEntries(sessionBrandsCache), null, 2))
+  } catch (_) {}
+}
+loadSessionBrandsFromDisk()
+
 function getSessionBrand(botNumber) {
-  const base = getBrand(botNumber) || DEFAULT_BRAND_FALLBACK
-  const scope = sessionModeKey(botNumber)
-  const saved = getSetting(scope, 'brand', null)
+  const cleanNum = norm(botNumber) || 'default'
+  const base = getBrand(cleanNum) || DEFAULT_BRAND_FALLBACK
+  const scope = sessionModeKey(cleanNum)
+  const fromSetting = getSetting(scope, 'brand', null)
+  const fromDisk = sessionBrandsCache.get(cleanNum) || null
+  const saved = (fromSetting && typeof fromSetting === 'object')
+    ? { ...(fromDisk || {}), ...fromSetting }
+    : fromDisk
   if (saved && typeof saved === 'object') {
     return {
       name: saved.name || base.name || DEFAULT_BRAND_FALLBACK.name,
@@ -283,11 +309,31 @@ function getSessionBrand(botNumber) {
 }
 
 function setSessionBrand(botNumber, patch) {
-  const scope = sessionModeKey(botNumber)
-  const cur = getSetting(scope, 'brand', {}) || {}
+  const cleanNum = norm(botNumber) || 'default'
+  const scope = sessionModeKey(cleanNum)
+  const curSetting = getSetting(scope, 'brand', null)
+  const curDisk = sessionBrandsCache.get(cleanNum) || {}
+  const cur = { ...curDisk, ...(curSetting && typeof curSetting === 'object' ? curSetting : {}) }
   const next = { ...cur, ...patch }
   setSetting(scope, 'brand', next)
-  return getSessionBrand(botNumber)
+  sessionBrandsCache.set(cleanNum, next)
+  saveSessionBrandsToDisk()
+
+  const updated = getSessionBrand(cleanNum)
+  try {
+    if (global.SessionManager && typeof global.SessionManager.getSession === 'function') {
+      const sess = global.SessionManager.getSession(cleanNum)
+      if (sess) sess.brand = updated
+    }
+    const allSessions = global.SessionManager && typeof global.SessionManager.getAllSessions === 'function'
+      ? global.SessionManager.getAllSessions()
+      : []
+    if (allSessions.length <= 1 || (global.owner && norm(global.owner) === cleanNum)) {
+      if (updated.name) global.BOT_NAME = updated.name
+      if (updated.ownerName) global.OWNER_NAME = updated.ownerName
+    }
+  } catch (_) {}
+  return updated
 }
 global.getSessionBrand = getSessionBrand
 global.setSessionBrand = setSessionBrand
@@ -325,11 +371,22 @@ async function getBuffer(url) {
   return Buffer.from(res.data)
 }
 async function catboxUpload(buffer, filename) {
-  let FormData; try { FormData = require('form-data') } catch (_) { FormData = globalThis.FormData }
-  const form = new FormData()
-  form.append('reqtype', 'fileupload')
-  form.append('fileToUpload', buffer, filename || 'file.bin')
-  const res = await axios.post('https://catbox.moe/user/api.php', form, { headers: form.getHeaders(), timeout: 60000 })
+  const FormDataPkg = safeReq('form-data', null)
+  let form
+  let headers = {}
+  if (FormDataPkg) {
+    form = new FormDataPkg()
+    form.append('reqtype', 'fileupload')
+    form.append('fileToUpload', buffer, filename || 'file.bin')
+    headers = form.getHeaders()
+  } else if (typeof globalThis.FormData === 'function' && typeof globalThis.Blob === 'function') {
+    form = new globalThis.FormData()
+    form.append('reqtype', 'fileupload')
+    form.append('fileToUpload', new globalThis.Blob([buffer]), filename || 'file.bin')
+  } else {
+    throw new Error('FormData unavailable for upload')
+  }
+  const res = await axios.post('https://catbox.moe/user/api.php', form, { headers, timeout: 60000 })
   const link = String(res.data || '').trim()
   if (!link.startsWith('http')) throw new Error('Catbox upload failed')
   return link
@@ -360,10 +417,16 @@ async function downloadQuoted(ctx) {
     }
   } catch (_) {}
   try {
-    const rawMsg = ctx.m.quoted?.message || ctx.m.message
+    await ensureCommandsBaileys()
+    let rawMsg = ctx.m.quoted?.message || null
+    if (!rawMsg && typeof ctx.m.quoted?.getQuotedObj === 'function') {
+      const qObj = await ctx.m.quoted.getQuotedObj().catch(() => null)
+      rawMsg = qObj?.message || null
+    }
+    if (!rawMsg) return null
     const msg = unwrapMediaMsg(rawMsg)
-    const type = getContentType(msg)
-    if (!type || !type.endsWith('Message')) return null
+    const type = typeof getContentType === 'function' ? getContentType(msg) : Object.keys(msg || {}).find((k) => k.endsWith('Message'))
+    if (!type || !type.endsWith('Message') || typeof downloadContentFromMessage !== 'function') return null
     const kind = type.replace('Message', '')
     const stream = await downloadContentFromMessage(msg[type], kind)
     const chunks = []
@@ -373,16 +436,19 @@ async function downloadQuoted(ctx) {
       total += c.length
       if (total > DL_MAX_BYTES) return null
     }
-    return { buffer: Buffer.concat(chunks), mimetype: msg[type]?.mimetype || '', mtype: type }
+    const buffer = Buffer.concat(chunks)
+    if (!buffer.length) return null
+    return { buffer, mimetype: msg[type]?.mimetype || '', mtype: type }
   } catch (_) { return null }
 }
 
 async function downloadDirectMedia(msgObj) {
   try {
     if (!msgObj) return null
+    await ensureCommandsBaileys()
     const msg = unwrapMediaMsg(msgObj)
-    const type = getContentType(msg)
-    if (!type || !type.endsWith('Message')) return null
+    const type = typeof getContentType === 'function' ? getContentType(msg) : Object.keys(msg || {}).find((k) => k.endsWith('Message'))
+    if (!type || !type.endsWith('Message') || typeof downloadContentFromMessage !== 'function') return null
     const kind = type.replace('Message', '')
     const stream = await downloadContentFromMessage(msg[type], kind)
     const chunks = []
@@ -392,8 +458,30 @@ async function downloadDirectMedia(msgObj) {
       total += c.length
       if (total > DL_MAX_BYTES) return null
     }
-    return { buffer: Buffer.concat(chunks), mimetype: msg[type]?.mimetype || '', mtype: type, caption: msg[type]?.caption || '' }
+    const buffer = Buffer.concat(chunks)
+    if (!buffer.length) return null
+    return { buffer, mimetype: msg[type]?.mimetype || '', mtype: type, caption: msg[type]?.caption || '' }
   } catch (_) { return null }
+}
+
+async function downloadQuotedOrDirectImage(ctx) {
+  let media = await downloadQuoted(ctx)
+  if (media && media.buffer?.length) return media
+  if (ctx.m.mtype === 'imageMessage' || (ctx.m.mtype === 'documentMessage' && /image/i.test(ctx.m.message?.documentMessage?.mimetype || ''))) {
+    media = await downloadDirectMedia(ctx.m.message)
+    if (media && media.buffer?.length) return media
+  }
+  return null
+}
+
+function isValidImageBuffer(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 128) return false
+  if (buf[0] === 0x3c || buf[0] === 0x7b) return false
+  const isPng = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47
+  const isJpg = buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff
+  const isWebp = buf.slice(0, 4).toString('ascii') === 'RIFF' && buf.slice(8, 12).toString('ascii') === 'WEBP'
+  const isGif = buf.slice(0, 3).toString('ascii') === 'GIF'
+  return isPng || isJpg || isWebp || isGif
 }
 
 function targetNumber(ctx) {
@@ -641,7 +729,7 @@ async function handleAutoViewOnce(bad, m, botNumber, sessionBrand) {
     if (!m || !m.key || m.key.fromMe) return
     const chat = m.key.remoteJid
     if (!chat || chat === 'status@broadcast' || chat.endsWith('@newsletter')) return
-    if (!getSetting(sessionModeKey(botNumber), 'autovv', false)) return
+    if (!getSetting(sessionModeKey(botNumber), 'autovv', true)) return
     if (!isViewOnceMessage(m.message)) return
 
     const dl = await downloadDirectMedia(m.message)
@@ -1469,6 +1557,7 @@ const MENU_TEXT = (prefix, mode, brand) => `╭━━━〔 👑 *${fancy((brand
 ┃ *.calc*
 ┃ *.shorturl*
 ┃ *.ssweb*
+┃ *.wallpaper*
 ┃ *.nobg*
 ┃ *.remini*
 ┃ *.upscale*
@@ -1672,21 +1761,25 @@ cmd('info', async (ctx) => {
 
 // ---------- PUBLIC PER-SESSION BRANDING COMMANDS ----------
 cmd('setname', async (ctx) => {
-  if (!ctx.text) {
+  const newName = (ctx.text || ctx.m.quoted?.text || '').trim()
+  const sessionKey = ctx.botNumber || norm(ctx.bad?.user?.id)
+  if (!newName) {
     const cur = brandOf(ctx)
     return ctx.reply(`Usage: ${ctx.prefix}setname <bot name>\nCurrent (this session): *${cur.name}*`)
   }
-  const updated = setSessionBrand(ctx.botNumber, { name: ctx.text.slice(0, 60) })
-  await ctx.reply(`✅ Is session ka Bot Name update ho gaya:\n🤖 *${updated.name}*`)
+  const updated = setSessionBrand(sessionKey, { name: newName.slice(0, 60) })
+  await ctx.reply(`✅ Is session ka Bot Name update ho gaya (ab menu, AI aur headers me turant apply hai aur restart ke baad bhi saved rahega):\n🤖 *${updated.name}*`)
 })
 
 cmd('setownername', async (ctx) => {
-  if (!ctx.text) {
+  const newOwner = (ctx.text || ctx.m.quoted?.text || '').trim()
+  const sessionKey = ctx.botNumber || norm(ctx.bad?.user?.id)
+  if (!newOwner) {
     const cur = brandOf(ctx)
     return ctx.reply(`Usage: ${ctx.prefix}setownername <owner name>\nCurrent (this session): *${cur.ownerName}*`)
   }
-  const updated = setSessionBrand(ctx.botNumber, { ownerName: ctx.text.slice(0, 60) })
-  await ctx.reply(`✅ Is session ka Owner Name update ho gaya:\n👤 *${updated.ownerName}*`)
+  const updated = setSessionBrand(sessionKey, { ownerName: newOwner.slice(0, 60) })
+  await ctx.reply(`✅ Is session ka Owner Name update ho gaya (ab menu, AI aur replies me turant apply hai aur restart ke baad bhi saved rahega):\n👤 *${updated.ownerName}*`)
 })
 
 cmd('setownernumber', async (ctx) => {
@@ -1881,7 +1974,7 @@ cmd(['autovv', 'autoviewonce'], async (ctx) => {
   if (!ctx.isBot && !(await needOwner(ctx))) return
   const on = parseOnOff(ctx.text)
   if (on === null) {
-    const cur = getSetting(sessionModeKey(ctx.botNumber), 'autovv', false)
+    const cur = getSetting(sessionModeKey(ctx.botNumber), 'autovv', true)
     return ctx.reply(`Usage: ${ctx.prefix}autovv on/off\nCurrent (this session): ${cur ? 'ON ✅' : 'OFF ❌'}`)
   }
   setSetting(sessionModeKey(ctx.botNumber), 'autovv', on)
@@ -2083,8 +2176,8 @@ cmd(['revoke', 'resetlink'], async (ctx) => {
 })
 cmd(['setpp', 'setgrouppp'], async (ctx) => {
   if (!(await needAdmin(ctx)) || !(await needBotAdmin(ctx))) return
-  const media = await downloadQuoted(ctx)
-  if (!media || !/image/.test(media.mimetype || '')) return ctx.reply(`Usage: image pe reply kar ke ${ctx.prefix}setpp likho.`)
+  const media = await downloadQuotedOrDirectImage(ctx)
+  if (!media || !/image|webp/.test(media.mimetype || '')) return ctx.reply(`Usage: image pe reply kar ke ${ctx.prefix}setpp likho.`)
   try {
     await ctx.bad.updateProfilePicture(ctx.from, media.buffer)
     await ctx.reply('✅ Group DP change kar di.')
@@ -3182,8 +3275,11 @@ cmd(['tginfo', 'telegraminfo'], async (ctx) => {
     const image = meta('og:image')
     if (!title || /Telegram: Contact/i.test(title)) { await ctx.reply('❌ Telegram user/channel nahi mila — username check karo.'); return }
     const text = `✈️ *Telegram: ${title}*\n\n${desc ? `📝 ${desc}\n\n` : ''}🔗 https://t.me/${user}`
-    if (image) await ctx.send({ image: { url: image }, caption: text })
-    else await ctx.reply(text)
+    if (image) {
+      let payload = { url: image }
+      try { const b = await dlBuffer(image); if (isValidImageBuffer(b)) payload = b } catch (_) {}
+      await ctx.send({ image: payload, caption: text })
+    } else await ctx.reply(text)
   } catch (e) { await ctx.reply(`❌ ${e.message}`) }
 })
 
@@ -3357,40 +3453,92 @@ cmd('toimg', async (ctx) => {
   const media = await downloadQuoted(ctx)
   if (!media) return ctx.reply(`Usage: sticker pe reply kar ke ${ctx.prefix}toimg likho.`)
   try {
-    const sharp = require('sharp')
+    const sharp = safeReq('sharp', null)
+    if (!sharp) return ctx.reply('❌ sharp library install nahi hai — sticker convert nahi ho saka.')
     const png = await sharp(media.buffer).png().toBuffer()
-    await ctx.send({ image: png, caption: '🖼️ Sticker → Image' })
+    await ctx.send({ image: png, mimetype: 'image/png', caption: `🖼️ Sticker → Image — ${brandOf(ctx).name}` })
   } catch (e) { await ctx.reply(`❌ ${e.message}`) }
 })
 cmd('tourl', async (ctx) => {
-  const media = await downloadQuoted(ctx)
+  let media = await downloadQuoted(ctx)
+  if (!media && ['imageMessage', 'videoMessage', 'audioMessage', 'documentMessage'].includes(ctx.m.mtype)) {
+    media = await downloadDirectMedia(ctx.m.message)
+  }
   if (!media) return ctx.reply(`Usage: image/video pe reply kar ke ${ctx.prefix}tourl likho.`)
   try {
-    const ext = /video/.test(media.mimetype) ? 'mp4' : /png/.test(media.mimetype) ? 'png' : 'jpg'
+    const ext = /video/.test(media.mimetype) ? 'mp4' : /png/.test(media.mimetype) ? 'png' : /audio/.test(media.mimetype) ? 'mp3' : 'jpg'
     const link = await catboxUpload(media.buffer, `aitmad.${ext}`)
     await ctx.reply(`🔗 *Direct Link*\n${link}`)
   } catch (e) { await ctx.reply(`❌ Upload fail: ${e.message}`) }
 })
 cmd('tovn', async (ctx) => {
-  const media = await downloadQuoted(ctx)
+  let media = await downloadQuoted(ctx)
+  if (!media && ['audioMessage', 'videoMessage'].includes(ctx.m.mtype)) {
+    media = await downloadDirectMedia(ctx.m.message)
+  }
   if (!media) return ctx.reply(`Usage: audio/video pe reply kar ke ${ctx.prefix}tovn likho.`)
-  await ctx.send({ audio: media.buffer, mimetype: 'audio/mpeg', ptt: true })
+  try {
+    const ext = /video/.test(media.mimetype || '') ? 'mp4' : (/ogg|opus/.test(media.mimetype || '') ? 'ogg' : 'mp3')
+    const out = await convertAudioToOpusPtt(media.buffer, ext)
+    await ctx.send({ audio: out.buffer, mimetype: out.mimetype, ptt: true })
+  } catch (_) {
+    await ctx.send({ audio: media.buffer, mimetype: 'audio/mpeg', ptt: true })
+  }
 })
 cmd('tomp3', async (ctx) => {
-  const media = await downloadQuoted(ctx)
+  let media = await downloadQuoted(ctx)
+  if (!media && ['videoMessage', 'audioMessage'].includes(ctx.m.mtype)) {
+    media = await downloadDirectMedia(ctx.m.message)
+  }
   if (!media) return ctx.reply(`Usage: video pe reply kar ke ${ctx.prefix}tomp3 likho.`)
   await ctx.send({ audio: media.buffer, mimetype: 'audio/mpeg', fileName: 'aitmad-audio.mp3' })
 })
 cmd(['qr', 'qrcode'], async (ctx) => {
-  if (!ctx.text) return ctx.reply(`Usage: ${ctx.prefix}qr <text ya link>`)
-  try {
-    const QRCode = require('qrcode')
-    const buf = await QRCode.toBuffer(ctx.text, { width: 512 })
-    await ctx.send({ image: buf, caption: `🔳 QR: ${ctx.text}` })
-  } catch (e) { await ctx.reply(`❌ ${e.message}`) }
+  const qrText = (ctx.text || ctx.m.quoted?.text || '').trim()
+  if (!qrText) return ctx.reply(`Usage: ${ctx.prefix}qr <text ya link> (ya kisi message ke reply me ${ctx.prefix}qr likho)`)
+  if (qrText.length > 1500) return ctx.reply('❌ Text bohot lamba hai — 1500 characters se kam rakhein.')
+  let buf = null
+  const QRCode = safeReq('qrcode', null)
+  if (QRCode && typeof QRCode.toBuffer === 'function') {
+    try {
+      const candidate = await QRCode.toBuffer(qrText, {
+        type: 'png',
+        width: 512,
+        margin: 2,
+        errorCorrectionLevel: 'M'
+      })
+      if (isValidImageBuffer(candidate)) buf = candidate
+    } catch (_) {}
+  }
+  if (!buf) {
+    const qrApis = [
+      `https://api.qrserver.com/v1/create-qr-code/?size=512x512&format=png&data=${encodeURIComponent(qrText)}`,
+      `https://quickchart.io/qr?size=512&margin=2&text=${encodeURIComponent(qrText)}`
+    ]
+    for (const apiUrl of qrApis) {
+      try {
+        const res = await axios.get(apiUrl, {
+          responseType: 'arraybuffer',
+          timeout: 15000,
+          headers: { 'User-Agent': DL_UA }
+        })
+        const candidate = Buffer.from(res.data)
+        if (isValidImageBuffer(candidate)) {
+          buf = candidate
+          break
+        }
+      } catch (_) {}
+    }
+  }
+  if (!buf) return ctx.reply('❌ QR code generate nahi ho saka — thodi der baad dobara try karo.')
+  await ctx.send({
+    image: buf,
+    mimetype: 'image/png',
+    caption: `🔳 *QR Code:* ${qrText.slice(0, 200)}\n— ${brandOf(ctx).name}`
+  })
 })
 cmd('readqr', async (ctx) => {
-  const media = await downloadQuoted(ctx)
+  const media = await downloadQuotedOrDirectImage(ctx)
   if (!media) return ctx.reply(`Usage: QR image pe reply kar ke ${ctx.prefix}readqr likho.`)
   try {
     const link = await catboxUpload(media.buffer, 'qr.jpg')
@@ -3399,13 +3547,50 @@ cmd('readqr', async (ctx) => {
     await ctx.reply(data ? `🔳 *QR Result*\n${data}` : '❌ QR read nahi hua.')
   } catch (e) { await ctx.reply(`❌ ${e.message}`) }
 })
+cmd(['wallpaper', 'setwallpaper', 'setbotpp'], async (ctx) => {
+  if (!ctx.isBot && !(await needOwner(ctx))) return
+  const media = await downloadQuotedOrDirectImage(ctx)
+  if (!media || !media.buffer?.length) {
+    return ctx.reply(`Usage: kisi image pe reply kar ke ${ctx.prefix}wallpaper likho (ya image ke caption me ${ctx.prefix}wallpaper likho).`)
+  }
+  const mt = String(media.mimetype || '').toLowerCase()
+  const mtype = String(media.mtype || '').toLowerCase()
+  if (!/image|webp/.test(mt) && !['imagemessage', 'stickermessage'].includes(mtype)) {
+    return ctx.reply(`❌ Sirf image ya sticker pe ${ctx.prefix}wallpaper use karein.`)
+  }
+  try {
+    let finalBuf = media.buffer
+    const sharp = safeReq('sharp', null)
+    if (sharp) {
+      try {
+        finalBuf = await sharp(media.buffer)
+          .rotate()
+          .resize(640, 640, { fit: 'cover', position: 'center' })
+          .jpeg({ quality: 92 })
+          .toBuffer()
+      } catch (_) {}
+    }
+    const rawJid = ctx.bad.user?.id || (ctx.botNumber ? `${ctx.botNumber}@s.whatsapp.net` : '')
+    const targetJid = typeof jidNormalizedUser === 'function' && rawJid
+      ? jidNormalizedUser(rawJid)
+      : (norm(rawJid) ? `${norm(rawJid)}@s.whatsapp.net` : rawJid)
+    if (!targetJid) return ctx.reply('❌ Bot session JID nahi mili.')
+    await ctx.bad.updateProfilePicture(targetJid, finalBuf)
+    setSetting(sessionModeKey(ctx.botNumber || norm(targetJid)), 'wallpaperUpdatedAt', Date.now())
+    await ctx.reply(`✅ *Wallpaper / Bot Profile Picture update ho gayi!*\n🤖 *${brandOf(ctx).name}*`)
+  } catch (e) {
+    await ctx.reply(`❌ Wallpaper apply nahi ho saki: ${e.message || 'unknown error'}`)
+  }
+})
 
-// ---------- NATURAL, CLEAR TTS (EDGE TTS + GOOGLE TTS + OPUS PTT) ----------
+// ---------- NATURAL, CLEAR TTS (NEURAL EDGE TTS + TIKTOK NEURAL + POLLY + GOOGLE + OPUS PTT) ----------
 const TTS_EDGE_VOICES = {
-  en: 'en-US-AriaNeural', 'en-us': 'en-US-AriaNeural', 'en-gb': 'en-GB-SoniaNeural', 'en-au': 'en-AU-NatashaNeural',
-  ur: 'ur-PK-UzmaNeural', 'ur-pk': 'ur-PK-UzmaNeural', 'ur-in': 'ur-IN-GulNeural',
+  en: 'en-US-JennyNeural', 'en-us': 'en-US-AriaNeural', 'en-gb': 'en-GB-SoniaNeural', 'en-au': 'en-AU-NatashaNeural',
+  'en-male': 'en-US-GuyNeural',
+  ur: 'ur-PK-UzmaNeural', 'ur-pk': 'ur-PK-UzmaNeural', 'ur-in': 'ur-IN-GulNeural', 'ur-male': 'ur-PK-AsadNeural',
   sd: 'ur-PK-UzmaNeural',
-  hi: 'hi-IN-SwaraNeural', 'hi-in': 'hi-IN-SwaraNeural', ar: 'ar-SA-ZariyahNeural', 'ar-sa': 'ar-SA-ZariyahNeural',
+  hi: 'hi-IN-SwaraNeural', 'hi-in': 'hi-IN-SwaraNeural', 'hi-male': 'hi-IN-MadhurNeural',
+  ar: 'ar-SA-ZariyahNeural', 'ar-sa': 'ar-SA-ZariyahNeural', 'ar-male': 'ar-SA-HamedNeural',
   es: 'es-ES-ElviraNeural', fr: 'fr-FR-DeniseNeural', de: 'de-DE-KatjaNeural', tr: 'tr-TR-EmelNeural',
   id: 'id-ID-GadisNeural', pt: 'pt-BR-FranciscaNeural', ru: 'ru-RU-SvetlanaNeural', ja: 'ja-JP-NanamiNeural',
   ko: 'ko-KR-SunHiNeural', zh: 'zh-CN-XiaoxiaoNeural', 'zh-cn': 'zh-CN-XiaoxiaoNeural',
@@ -3414,11 +3599,22 @@ const TTS_EDGE_VOICES = {
   th: 'th-TH-PremwadeeNeural', fa: 'fa-IR-DilaraNeural', uk: 'uk-UA-PolinaNeural', ms: 'ms-MY-YasminNeural'
 }
 const TTS_LANG_CODES = new Set(Object.keys(TTS_EDGE_VOICES))
+const TTS_TIKTOK_VOICES = {
+  en: 'en_us_006', 'en-us': 'en_us_006', 'en-gb': 'en_uk_001', 'en-au': 'en_au_001', 'en-male': 'en_us_007',
+  es: 'es_002', fr: 'fr_001', de: 'de_001', id: 'id_001', pt: 'br_005', ja: 'jp_001', ko: 'kr_002'
+}
 const TTS_SE_VOICES = {
-  en: 'Brian', 'en-us': 'Matthew', 'en-gb': 'Brian', 'en-au': 'Russell',
+  en: 'Matthew', 'en-us': 'Matthew', 'en-gb': 'Brian', 'en-au': 'Russell', 'en-male': 'Joey',
   es: 'Conchita', fr: 'Celine', de: 'Marlene', it: 'Carla', pt: 'Vitoria',
   ru: 'Tatyana', ja: 'Mizuki', ko: 'Seoyeon', tr: 'Filiz', ar: 'Zeina',
   hi: 'Aditi', nl: 'Lotte', pl: 'Ewa', zh: 'Zhiyu'
+}
+function cleanTtsText(text) {
+  return String(text || '')
+    .replace(/https?:\/\/\S+/gi, 'link')
+    .replace(/[*_~`]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
 function splitTtsChunks(text, maxLen = 180) {
@@ -3493,106 +3689,120 @@ async function convertAudioToOpusPtt(inputBuf, inputExt = 'mp3') {
 }
 
 async function synthesizeTtsAudio(speechText, lang) {
-  const runCmd = (bin, args, timeout = 30000) => new Promise((resolve, reject) => {
+  const runCmd = (bin, args, timeout = 35000) => new Promise((resolve, reject) => {
     execFile(bin, args, { timeout }, (err) => (err ? reject(err) : resolve()))
   })
 
+  const cleanedText = cleanTtsText(speechText) || String(speechText || '').trim()
   const normLang = String(lang || 'en').toLowerCase()
   const gLang = normLang.startsWith('zh') ? 'zh-CN' : normLang.split('-')[0] || 'en'
-  const edgeVoice = TTS_EDGE_VOICES[normLang] || TTS_EDGE_VOICES[gLang] || 'en-US-AriaNeural'
+  const edgeVoice = TTS_EDGE_VOICES[normLang] || TTS_EDGE_VOICES[gLang] || 'en-US-JennyNeural'
 
   let rawAudio = null
   let rawExt = 'mp3'
 
-  // 1) msedge-tts (npm) — handles both stream and directory/file APIs
+  // 1) msedge-tts (npm) — neural voices with clean chunking
   const msedge = safeReq('msedge-tts', null)
   if (msedge && msedge.MsEdgeTTS) {
-    const tmpDir = dlTmpPath('dir')
+    const chunks = splitTtsChunks(cleanedText, 450)
+    const parts = []
     try {
-      fs.mkdirSync(tmpDir, { recursive: true })
-      const tts = new msedge.MsEdgeTTS()
-      await Promise.race([
-        (async () => {
-          await tts.setMetadata(edgeVoice, msedge.OUTPUT_FORMAT?.AUDIO_24KHZ_48KBITRATE_MONO_MP3 || 'audio-24khz-48kbitrate-mono-mp3')
-          if (typeof tts.toStream === 'function') {
-            const streamRes = tts.toStream(speechText)
-            const audioStream = streamRes?.audioStream || streamRes
-            if (!audioStream || typeof audioStream.on !== 'function') throw new Error('Invalid msedge stream')
-            const chunks = []
-            await new Promise((resolve, reject) => {
-              audioStream.on('data', (c) => chunks.push(c))
-              audioStream.on('end', resolve)
-              audioStream.on('close', resolve)
-              audioStream.on('error', reject)
-            })
-            const buf = Buffer.concat(chunks)
-            if (buf && buf.length > 100) rawAudio = buf
-          } else if (typeof tts.toFile === 'function') {
-            const out = await tts.toFile(tmpDir, speechText)
-            const filePath = typeof out === 'string' ? out : (out?.audioFilePath || path.join(tmpDir, 'audio.mp3'))
-            if (fs.existsSync(filePath)) {
-              const buf = fs.readFileSync(filePath)
-              if (buf && buf.length > 100) rawAudio = buf
-            }
-          }
-        })(),
-        new Promise((_, rej) => setTimeout(() => rej(new Error('msedge timeout')), 10000))
-      ])
-    } catch (_) {} finally {
-      try { fs.rmSync(tmpDir, { recursive: true, force: true }) } catch (_) {}
+      for (const chunk of chunks) {
+        const tmpDir = dlTmpPath('dir')
+        try {
+          fs.mkdirSync(tmpDir, { recursive: true })
+          const tts = new msedge.MsEdgeTTS()
+          const format = msedge.OUTPUT_FORMAT?.AUDIO_24KHZ_96KBITRATE_MONO_MP3
+            || msedge.OUTPUT_FORMAT?.AUDIO_24KHZ_48KBITRATE_MONO_MP3
+            || 'audio-24khz-48kbitrate-mono-mp3'
+          const buf = await Promise.race([
+            (async () => {
+              await tts.setMetadata(edgeVoice, format)
+              if (typeof tts.toStream === 'function') {
+                const streamRes = tts.toStream(chunk)
+                const audioStream = streamRes?.audioStream || streamRes
+                if (!audioStream || typeof audioStream.on !== 'function') throw new Error('Invalid msedge stream')
+                const cList = []
+                await new Promise((resolve, reject) => {
+                  audioStream.on('data', (c) => cList.push(c))
+                  audioStream.on('end', resolve)
+                  audioStream.on('close', resolve)
+                  audioStream.on('error', reject)
+                })
+                return Buffer.concat(cList)
+              }
+              if (typeof tts.toFile === 'function') {
+                const out = await tts.toFile(tmpDir, chunk)
+                const filePath = typeof out === 'string' ? out : (out?.audioFilePath || path.join(tmpDir, 'audio.mp3'))
+                if (fs.existsSync(filePath)) return fs.readFileSync(filePath)
+              }
+              return null
+            })(),
+            new Promise((_, rej) => setTimeout(() => rej(new Error('msedge timeout')), 18000))
+          ])
+          if (!buf || buf.length <= 100) throw new Error('empty msedge chunk')
+          parts.push(buf)
+        } finally {
+          try { fs.rmSync(tmpDir, { recursive: true, force: true }) } catch (_) {}
+        }
+      }
+      if (parts.length === chunks.length && parts.length > 0) {
+        rawAudio = Buffer.concat(parts)
+      }
+    } catch (_) {}
+  }
+
+  // 2) edge-tts CLI or python3 -m edge_tts (neural voices)
+  if (!rawAudio) {
+    const chunks = splitTtsChunks(cleanedText, 600)
+    for (const runner of [
+      (txt, out) => runCmd('edge-tts', ['--voice', edgeVoice, '--text', txt, '--write-media', out]),
+      (txt, out) => runCmd('python3', ['-m', 'edge_tts', '--voice', edgeVoice, '--text', txt, '--write-media', out])
+    ]) {
+      const parts = []
+      try {
+        for (const chunk of chunks) {
+          const edgeTmp = dlTmpPath('mp3')
+          try {
+            await runner(chunk, edgeTmp)
+            const buf = fs.existsSync(edgeTmp) ? fs.readFileSync(edgeTmp) : null
+            if (!buf || buf.length <= 100) throw new Error('empty edge-tts chunk')
+            parts.push(buf)
+          } finally { rmTmp(edgeTmp) }
+        }
+        if (parts.length === chunks.length && parts.length > 0) {
+          rawAudio = Buffer.concat(parts)
+          break
+        }
+      } catch (_) {}
     }
   }
 
-  // 2) edge-tts CLI
-  if (!rawAudio) {
-    const edgeTmp = dlTmpPath('mp3')
+  // 3) TikTok Neural TTS (natural neural voices for supported languages)
+  const ttVoice = TTS_TIKTOK_VOICES[normLang] || TTS_TIKTOK_VOICES[gLang]
+  if (!rawAudio && ttVoice) {
     try {
-      await runCmd('edge-tts', ['--voice', edgeVoice, '--text', speechText, '--write-media', edgeTmp])
-      const buf = fs.readFileSync(edgeTmp)
-      if (buf && buf.length > 100) rawAudio = buf
-    } catch (_) {} finally { rmTmp(edgeTmp) }
-  }
-
-  // 3) Direct Google Translate TTS (clean chunking)
-  if (!rawAudio) {
-    try {
-      const directBuf = await fetchDirectGoogleTts(speechText, gLang)
-      if (directBuf && directBuf.length > 100) rawAudio = directBuf
-    } catch (_) {}
-  }
-
-  // 4) google-tts-api
-  if (!rawAudio && googleTTS) {
-    try {
-      const opts = { lang: gLang, slow: false, host: 'https://translate.google.com', timeout: 15000 }
-      let buf = null
-      if (typeof googleTTS === 'function') {
-        const chunks = splitTtsChunks(speechText, 180)
-        const parts = []
-        for (const chunk of chunks) {
-          const url = await googleTTS(chunk, gLang, 1)
-          const b = await dlBuffer(url)
-          if (b && b.length > 100 && b[0] !== 0x3c) parts.push(b)
-        }
-        if (parts.length) buf = Buffer.concat(parts)
-      } else if (speechText.length <= 200 && typeof googleTTS.getAudioBase64 === 'function') {
-        const b64 = await googleTTS.getAudioBase64(speechText, opts)
-        if (b64) buf = Buffer.from(b64, 'base64')
-      } else if (typeof googleTTS.getAllAudioBase64 === 'function') {
-        const parts = await googleTTS.getAllAudioBase64(speechText, { ...opts, splitPunct: ',.?!;\n' })
-        if (Array.isArray(parts) && parts.length) {
-          buf = Buffer.concat(parts.map((p) => Buffer.from(p.base64, 'base64')))
-        }
+      const chunks = splitTtsChunks(cleanedText, 280)
+      const parts = []
+      for (const chunk of chunks) {
+        const res = await axios.post(
+          'https://tiktok-tts.weilnet.workers.dev/api/generation',
+          { text: chunk, voice: ttVoice },
+          { timeout: 14000, headers: { 'Content-Type': 'application/json', 'User-Agent': DL_UA } }
+        )
+        const b = res.data?.data ? Buffer.from(res.data.data, 'base64') : null
+        if (!b || b.length <= 100) throw new Error('invalid tiktok tts chunk')
+        parts.push(b)
       }
-      if (buf && buf.length > 100) rawAudio = buf
+      if (parts.length === chunks.length && parts.length > 0) rawAudio = Buffer.concat(parts)
     } catch (_) {}
   }
 
-  // 5) StreamElements TTS fallback
+  // 4) StreamElements Polly TTS (natural voices)
   const seVoice = TTS_SE_VOICES[normLang] || TTS_SE_VOICES[gLang]
   if (!rawAudio && seVoice) {
     try {
-      const chunks = splitTtsChunks(speechText, 450)
+      const chunks = splitTtsChunks(cleanedText, 450)
       const parts = []
       for (const chunk of chunks) {
         const res = await axios.get(
@@ -3603,34 +3813,52 @@ async function synthesizeTtsAudio(speechText, lang) {
         if (!b || b.length <= 100 || b[0] === 0x3c) throw new Error('invalid se audio')
         parts.push(b)
       }
-      if (parts.length) rawAudio = Buffer.concat(parts)
+      if (parts.length === chunks.length && parts.length > 0) rawAudio = Buffer.concat(parts)
     } catch (_) {}
   }
 
-  // 6) TikTok TTS keyless fallback (English)
-  if (!rawAudio && gLang === 'en') {
+  // 5) Direct Google Translate TTS (clean chunking fallback)
+  if (!rawAudio) {
     try {
-      const chunks = splitTtsChunks(speechText, 280)
-      const parts = []
-      for (const chunk of chunks) {
-        const res = await axios.post(
-          'https://tiktok-tts.weilnet.workers.dev/api/generation',
-          { text: chunk, voice: 'en_us_001' },
-          { timeout: 12000, headers: { 'Content-Type': 'application/json', 'User-Agent': DL_UA } }
-        )
-        if (res.data?.data) parts.push(Buffer.from(res.data.data, 'base64'))
-      }
-      if (parts.length) rawAudio = Buffer.concat(parts)
+      const directBuf = await fetchDirectGoogleTts(cleanedText, gLang)
+      if (directBuf && directBuf.length > 100) rawAudio = directBuf
     } catch (_) {}
   }
 
-  // 7) Local espeak-ng / espeak fallback
+  // 6) google-tts-api fallback
+  if (!rawAudio && googleTTS) {
+    try {
+      const opts = { lang: gLang, slow: false, host: 'https://translate.google.com', timeout: 15000 }
+      let buf = null
+      if (typeof googleTTS === 'function') {
+        const chunks = splitTtsChunks(cleanedText, 180)
+        const parts = []
+        for (const chunk of chunks) {
+          const url = await googleTTS(chunk, gLang, 1)
+          const b = await dlBuffer(url)
+          if (b && b.length > 100 && b[0] !== 0x3c) parts.push(b)
+        }
+        if (parts.length) buf = Buffer.concat(parts)
+      } else if (cleanedText.length <= 200 && typeof googleTTS.getAudioBase64 === 'function') {
+        const b64 = await googleTTS.getAudioBase64(cleanedText, opts)
+        if (b64) buf = Buffer.from(b64, 'base64')
+      } else if (typeof googleTTS.getAllAudioBase64 === 'function') {
+        const parts = await googleTTS.getAllAudioBase64(cleanedText, { ...opts, splitPunct: ',.?!;\n' })
+        if (Array.isArray(parts) && parts.length) {
+          buf = Buffer.concat(parts.map((p) => Buffer.from(p.base64, 'base64')))
+        }
+      }
+      if (buf && buf.length > 100) rawAudio = buf
+    } catch (_) {}
+  }
+
+  // 7) Local espeak-ng / espeak last-resort fallback
   if (!rawAudio) {
     const wavTmp = dlTmpPath('wav')
     try {
       for (const bin of ['espeak-ng', 'espeak']) {
         try {
-          await runCmd(bin, ['-v', gLang, '-w', wavTmp, speechText])
+          await runCmd(bin, ['-v', gLang, '-w', wavTmp, cleanedText])
           if (fs.existsSync(wavTmp) && fs.statSync(wavTmp).size > 100) {
             rawAudio = fs.readFileSync(wavTmp)
             rawExt = 'wav'
@@ -3684,13 +3912,26 @@ cmd(['tts', 'say', 'speak'], async (ctx) => {
 })
 
 cmd('translate', async (ctx) => {
-  const [lang, ...rest] = ctx.text.split(' ')
-  const input = rest.join(' ')
+  const parts = (ctx.text || '').trim().split(/\s+/).filter(Boolean)
+  const lang = parts[0] || ''
+  const input = parts.slice(1).join(' ') || (ctx.m.quoted?.text || '').trim()
   if (!lang || !input) return ctx.reply(`Usage: ${ctx.prefix}translate <lang> <text>\nExample: ${ctx.prefix}translate ur Hello world`)
+  const translatePkg = safeReq('translate-google-api', null)
+  if (translatePkg) {
+    try {
+      const res = await translatePkg(input, { to: lang })
+      const out = Array.isArray(res) ? res[0] : res
+      if (out) { await ctx.reply(`🌐 *Translate (${lang})*\n\n${out}`); return }
+    } catch (_) {}
+  }
   try {
-    const translate = require('translate-google-api')
-    const res = await translate(input, { to: lang })
-    await ctx.reply(`🌐 *Translate (${lang})*\n\n${Array.isArray(res) ? res[0] : res}`)
+    const res = await axios.get(
+      `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(lang)}&dt=t&q=${encodeURIComponent(input)}`,
+      { timeout: 15000, headers: { 'User-Agent': DL_UA } }
+    )
+    const translated = Array.isArray(res.data?.[0]) ? res.data[0].map((s) => s?.[0] || '').join('') : ''
+    if (!translated) throw new Error('Translation nahi mili.')
+    await ctx.reply(`🌐 *Translate (${lang})*\n\n${translated}`)
   } catch (e) { await ctx.reply(`❌ ${e.message}`) }
 })
 cmd('weather', async (ctx) => {
@@ -3713,57 +3954,130 @@ cmd('define', async (ctx) => {
   } catch (_) { await ctx.reply('❌ Word nahi mila.') }
 })
 cmd('calc', async (ctx) => {
-  if (!ctx.text) return ctx.reply(`Usage: ${ctx.prefix}calc <expression>\nExample: ${ctx.prefix}calc 12*8+5`)
+  const expr = (ctx.text || ctx.m.quoted?.text || '').trim()
+  if (!expr) return ctx.reply(`Usage: ${ctx.prefix}calc <expression>\nExample: ${ctx.prefix}calc 12*8+5`)
+  const math = safeReq('mathjs', null)
+  if (math && typeof math.evaluate === 'function') {
+    try {
+      await ctx.reply(`🧮 *${expr} = ${math.evaluate(expr)}*`)
+      return
+    } catch (_) {}
+  }
   try {
-    const math = require('mathjs')
-    await ctx.reply(`🧮 *${ctx.text} = ${math.evaluate(ctx.text)}*`)
+    const sanitized = expr.replace(/×/g, '*').replace(/÷/g, '/').replace(/\^/g, '**')
+    if (!/^[0-9+\-*/().%\s]+$/.test(sanitized)) throw new Error('invalid')
+    const result = Function(`"use strict"; return (${sanitized})`)()
+    if (typeof result !== 'number' || !Number.isFinite(result)) throw new Error('invalid')
+    await ctx.reply(`🧮 *${expr} = ${result}*`)
   } catch (_) { await ctx.reply('❌ Galat expression.') }
 })
 cmd('shorturl', async (ctx) => {
-  if (!ctx.text) return ctx.reply(`Usage: ${ctx.prefix}shorturl <link>`)
+  const rawUrl = (ctx.text || ctx.m.quoted?.text || '').trim().split(/\s+/)[0]
+  if (!rawUrl) return ctx.reply(`Usage: ${ctx.prefix}shorturl <link>`)
   try {
-    const d = await fetchJson(`https://is.gd/create.php?format=json&url=${encodeURIComponent(ctx.text)}`)
-    await ctx.reply(`🔗 *Short Link*\n${d.shorturl || 'Fail ho gaya.'}`)
-  } catch (_) { await ctx.reply('❌ Short link nahi bana.') }
+    const d = await fetchJson(`https://is.gd/create.php?format=json&url=${encodeURIComponent(rawUrl)}`)
+    if (d?.shorturl) { await ctx.reply(`🔗 *Short Link*\n${d.shorturl}`); return }
+  } catch (_) {}
+  try {
+    const res = await axios.get(`https://tinyurl.com/api-create.php?url=${encodeURIComponent(rawUrl)}`, { timeout: 12000, headers: { 'User-Agent': DL_UA } })
+    const out = String(res.data || '').trim()
+    if (out.startsWith('http')) { await ctx.reply(`🔗 *Short Link*\n${out}`); return }
+  } catch (_) {}
+  await ctx.reply('❌ Short link nahi bana.')
 })
 cmd('ssweb', async (ctx) => {
-  if (!ctx.text) return ctx.reply(`Usage: ${ctx.prefix}ssweb <website link>`)
+  const rawInput = (ctx.text || ctx.m.quoted?.text || '').trim().split(/\s+/)[0]
+  if (!rawInput) return ctx.reply(`Usage: ${ctx.prefix}ssweb <website link>`)
+  let targetUrl = /^https?:\/\//i.test(rawInput) ? rawInput : `https://${rawInput}`
   try {
-    const url = ctx.text.startsWith('http') ? ctx.text : `https://${ctx.text}`
-    const buf = await getBuffer(`https://image.thum.io/get/width/1200/${encodeURIComponent(url)}`)
-    await ctx.send({ image: buf, caption: `🌐 ${url}` })
-  } catch (e) { await ctx.reply(`❌ Screenshot fail: ${e.message}`) }
+    const parsed = new URL(targetUrl)
+    if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname.includes('.')) {
+      return ctx.reply('❌ Valid website URL likhein (example: https://google.com).')
+    }
+    targetUrl = parsed.toString()
+  } catch (_) {
+    return ctx.reply('❌ Invalid URL — sahi website link likhein (example: https://google.com).')
+  }
+
+  const endpoints = [
+    `https://image.thum.io/get/width/1280/crop/800/noanimate/${targetUrl}`,
+    `https://s0.wp.com/mshots/v1/${encodeURIComponent(targetUrl)}?w=1280&h=800`,
+    `https://api.microlink.io/?url=${encodeURIComponent(targetUrl)}&screenshot=true&meta=false&embed=screenshot.url`,
+    `https://mini.s-shot.ru/1280x800/PNG/1280/Z100/?${targetUrl}`
+  ]
+
+  let imgBuf = null
+  for (const endpoint of endpoints) {
+    try {
+      const res = await axios.get(endpoint, {
+        responseType: 'arraybuffer',
+        timeout: 25000,
+        maxRedirects: 5,
+        headers: { 'User-Agent': DL_UA, Accept: 'image/*,*/*;q=0.8' }
+      })
+      const ct = String(res.headers?.['content-type'] || '').toLowerCase()
+      if (ct.includes('text/html') || ct.includes('application/json')) continue
+      const buf = Buffer.from(res.data)
+      if (buf.length > 2048 && isValidImageBuffer(buf)) {
+        imgBuf = buf
+        break
+      }
+    } catch (_) {}
+  }
+
+  if (!imgBuf) {
+    return ctx.reply('❌ Screenshot fail — website block kar rahi hai ya screenshot servers busy hain.')
+  }
+  const isJpg = imgBuf[0] === 0xff && imgBuf[1] === 0xd8
+  await ctx.send({
+    image: imgBuf,
+    mimetype: isJpg ? 'image/jpeg' : 'image/png',
+    caption: `🌐 *Screenshot:* ${targetUrl}\n— ${brandOf(ctx).name}`
+  })
 })
 cmd('nobg', async (ctx) => {
   const key = process.env.REMOVEBG_API_KEY
   if (!key) return ctx.reply(needKey('REMOVEBG_API_KEY'))
-  const media = await downloadQuoted(ctx)
+  const media = await downloadQuotedOrDirectImage(ctx)
   if (!media) return ctx.reply(`Usage: image pe reply kar ke ${ctx.prefix}nobg likho.`)
   try {
-    let FormData; try { FormData = require('form-data') } catch (_) { FormData = globalThis.FormData }
-    const form = new FormData()
-    form.append('image_file', media.buffer, 'image.png')
-    form.append('size', 'auto')
+    const FormDataPkg = safeReq('form-data', null)
+    let form
+    let headers = { 'X-Api-Key': key }
+    if (FormDataPkg) {
+      form = new FormDataPkg()
+      form.append('image_file', media.buffer, 'image.png')
+      form.append('size', 'auto')
+      headers = { ...headers, ...form.getHeaders() }
+    } else if (typeof globalThis.FormData === 'function' && typeof globalThis.Blob === 'function') {
+      form = new globalThis.FormData()
+      form.append('image_file', new globalThis.Blob([media.buffer]), 'image.png')
+      form.append('size', 'auto')
+    } else {
+      throw new Error('FormData unavailable')
+    }
     const res = await axios.post('https://api.remove.bg/v1.0/removebg', form, {
-      headers: { ...form.getHeaders(), 'X-Api-Key': key }, responseType: 'arraybuffer', timeout: 60000
+      headers, responseType: 'arraybuffer', timeout: 60000
     })
     await ctx.send({ image: Buffer.from(res.data), caption: `✨ Background removed — ${brandOf(ctx).name}` })
   } catch (e) { await ctx.reply(`❌ remove.bg fail: ${e.response?.status === 402 ? 'credits khatam' : e.message}`) }
 })
 cmd('remini', async (ctx) => {
-  const media = await downloadQuoted(ctx)
+  const media = await downloadQuotedOrDirectImage(ctx)
   if (!media) return ctx.reply(`Usage: image pe reply kar ke ${ctx.prefix}remini likho.`)
   try {
-    const sharp = require('sharp')
+    const sharp = safeReq('sharp', null)
+    if (!sharp) return ctx.reply('❌ sharp library install nahi hai.')
     const out = await sharp(media.buffer).sharpen({ sigma: 1.5 }).normalize().modulate({ brightness: 1.05, saturation: 1.1 }).jpeg({ quality: 92 }).toBuffer()
     await ctx.send({ image: out, caption: `✨ Enhanced — ${brandOf(ctx).name}` })
   } catch (e) { await ctx.reply(`❌ ${e.message}`) }
 })
 cmd('upscale', async (ctx) => {
-  const media = await downloadQuoted(ctx)
+  const media = await downloadQuotedOrDirectImage(ctx)
   if (!media) return ctx.reply(`Usage: image pe reply kar ke ${ctx.prefix}upscale likho.`)
   try {
-    const sharp = require('sharp')
+    const sharp = safeReq('sharp', null)
+    if (!sharp) return ctx.reply('❌ sharp library install nahi hai.')
     const meta = await sharp(media.buffer).metadata()
     const out = await sharp(media.buffer).resize((meta.width || 512) * 2, (meta.height || 512) * 2, { kernel: 'lanczos3' }).sharpen().jpeg({ quality: 92 }).toBuffer()
     await ctx.send({ image: out, caption: `🔍 Upscaled 2x — ${brandOf(ctx).name}` })
@@ -3782,10 +4096,11 @@ cmd('emojimix', async (ctx) => {
   } catch (e) { await ctx.reply(`❌ ${e.message}`) }
 })
 cmd('toanime', async (ctx) => {
-  const media = await downloadQuoted(ctx)
+  const media = await downloadQuotedOrDirectImage(ctx)
   if (!media) return ctx.reply(`Usage: image pe reply kar ke ${ctx.prefix}toanime likho.`)
   try {
-    const sharp = require('sharp')
+    const sharp = safeReq('sharp', null)
+    if (!sharp) return ctx.reply('❌ sharp library install nahi hai.')
     const out = await sharp(media.buffer).modulate({ saturation: 1.6, brightness: 1.08 }).median(2).sharpen({ sigma: 1 }).jpeg({ quality: 90 }).toBuffer()
     await ctx.send({ image: out, caption: `🎨 Anime-style filter — ${brandOf(ctx).name}` })
   } catch (e) { await ctx.reply(`❌ ${e.message}`) }
@@ -4626,13 +4941,17 @@ cmd('animeinfo', async (ctx) => {
 cmd('waifu', async (ctx) => {
   try {
     const d = await fetchJson('https://api.waifu.pics/sfw/waifu')
-    await ctx.send({ image: { url: d.url }, caption: `🌸 Waifu — ${brandOf(ctx).name}` })
+    let payload = { url: d.url }
+    try { const b = await dlBuffer(d.url); if (isValidImageBuffer(b)) payload = b } catch (_) {}
+    await ctx.send({ image: payload, caption: `🌸 Waifu — ${brandOf(ctx).name}` })
   } catch (_) { await ctx.reply('❌ Waifu nahi mili.') }
 })
 cmd('neko', async (ctx) => {
   try {
     const d = await fetchJson('https://api.waifu.pics/sfw/neko')
-    await ctx.send({ image: { url: d.url }, caption: `🐱 Neko — ${brandOf(ctx).name}` })
+    let payload = { url: d.url }
+    try { const b = await dlBuffer(d.url); if (isValidImageBuffer(b)) payload = b } catch (_) {}
+    await ctx.send({ image: payload, caption: `🐱 Neko — ${brandOf(ctx).name}` })
   } catch (_) { await ctx.reply('❌ Neko nahi mili.') }
 })
 
