@@ -165,7 +165,8 @@ global.rawMsgCache = messageCache;
 const MAX_CACHE_ITEMS = 500;
 const MAX_GLOBAL_CACHE_ITEMS = 2000;
 const BOT_START_TIME = Date.now();
-let latestWaVersion = [2, 3000, 1023223821];
+let latestWaVersion = [2, 3000, 1027934701];
+let lastWaVersionFetchAt = 0;
 const manualCloseSocks = new WeakSet();
 
 // =====================================================================
@@ -640,6 +641,8 @@ const SessionManager = (() => {
             pairingRequested: false,
             reconnectTimer: null,
             consecutive401Count: 0,
+            consecutive405Count: 0,
+            useWebBrowserFallback: false,
             pendingPairWaiter: null,
             connectedAt: null,
             pdoRequestedIds: new Set(),
@@ -711,22 +714,62 @@ const SessionManager = (() => {
         return false;
     }
 
-    async function resolveLatestWaVersion(baileysModule) {
-        if (typeof baileysModule?.fetchLatestBaileysVersion === 'function') {
+    async function fetchLiveWaWebRevision() {
+        try {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 7000);
             try {
-                const fetched = await baileysModule.fetchLatestBaileysVersion();
-                if (Array.isArray(fetched?.version) && fetched.version.length === 3) {
-                    latestWaVersion = fetched.version;
-                    return fetched;
+                const res = await fetch('https://web.whatsapp.com/sw.js', {
+                    signal: controller.signal,
+                    headers: {
+                        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36'
+                    }
+                });
+                const text = await res.text();
+                const m = text.match(/client_revision["']?\s*[:=]\s*(\d{8,12})/i) || text.match(/2\.3000\.(\d{8,12})/);
+                if (m && m[1]) {
+                    const rev = Number(m[1]);
+                    if (Number.isFinite(rev) && rev > 1000000000) {
+                        return [2, 3000, rev];
+                    }
                 }
-            } catch (_) {}
+            } finally {
+                clearTimeout(timer);
+            }
+        } catch (_) {}
+        return null;
+    }
+
+    async function resolveLatestWaVersion(baileysModule, forceRefresh = false) {
+        const now = Date.now();
+        if (!forceRefresh && lastWaVersionFetchAt && (now - lastWaVersionFetchAt) < 10 * 60 * 1000) {
+            return { version: latestWaVersion, isLatest: true };
         }
         if (typeof baileysModule?.fetchLatestWaWebVersion === 'function') {
             try {
                 const live = await baileysModule.fetchLatestWaWebVersion({});
                 if (Array.isArray(live?.version) && live.version.length === 3) {
                     latestWaVersion = live.version;
+                    lastWaVersionFetchAt = now;
                     return live;
+                }
+            } catch (_) {}
+        }
+        const swVer = await fetchLiveWaWebRevision();
+        if (swVer) {
+            latestWaVersion = swVer;
+            lastWaVersionFetchAt = now;
+            return { version: swVer, isLatest: true };
+        }
+        if (typeof baileysModule?.fetchLatestBaileysVersion === 'function') {
+            try {
+                const fetched = await baileysModule.fetchLatestBaileysVersion();
+                if (Array.isArray(fetched?.version) && fetched.version.length === 3) {
+                    if (fetched.version[2] >= latestWaVersion[2]) {
+                        latestWaVersion = fetched.version;
+                    }
+                    lastWaVersionFetchAt = now;
+                    return { version: latestWaVersion, isLatest: Boolean(fetched?.isLatest) };
                 }
             } catch (_) {}
         }
@@ -774,7 +817,7 @@ const SessionManager = (() => {
             auth: authConfig,
             logger,
             printQRInTerminal: false,
-            browser: resolveAndroidMainBrowser(baileysModule),
+            browser: session?.useWebBrowserFallback ? resolvePairingBrowser(baileysModule) : resolveAndroidMainBrowser(baileysModule),
             markOnlineOnConnect: Boolean(markOnline),
             emitOwnEvents: true,
             syncFullHistory: false,
@@ -982,6 +1025,8 @@ const SessionManager = (() => {
         session.phone = target;
         session.connectedAt = null;
         session.consecutive401Count = 0;
+        session.consecutive405Count = 0;
+        session.useWebBrowserFallback = false;
         session.connectionStatus = 'connecting';
         syncShadowSession(session);
 
@@ -2737,10 +2782,26 @@ async function startSession(session) {
                         console.log(`[SESSION][${session.id}] Transient 401 (${session.consecutive401Count}/3) — keeping session and reconnecting...`);
                         scheduleSessionReconnect(session, 4000);
                     }
-                } else if (statusCode === 403 || statusCode === 405) {
-                    console.log(`[SESSION][${session.id}] Temporary disconnect (${statusCode}) — keeping session intact and reconnecting...`);
+                } else if (statusCode === 405) {
+                    session.consecutive405Count = (session.consecutive405Count || 0) + 1;
+                    if (session.currentSessionSection === 'ANDROID') {
+                        session.useWebBrowserFallback = !session.useWebBrowserFallback;
+                    }
+                    console.log(
+                        `[SESSION][${session.id}] Connection rejected (405, attempt=${session.consecutive405Count}) — refreshing WA version & retrying with ${session.useWebBrowserFallback ? 'Ubuntu/Chrome' : 'Android/Chrome'}...`
+                    );
+                    SessionManager.resolveLatestWaVersion(lib, true).catch(() => {});
+                    if (session.pendingPairWaiter && session.currentSessionSection === 'CHROME_PAIR' && session.consecutive405Count >= 2) {
+                        session.pendingPairWaiter.reject(new Error('Connection rejected (405) — WA version/IP blocked, dobara try karein'));
+                        session.connectionStatus = 'close';
+                        return;
+                    }
+                    const delay405 = Math.min(5000 * session.consecutive405Count, 20000);
+                    scheduleSessionReconnect(session, delay405);
+                } else if (statusCode === 403) {
+                    console.log(`[SESSION][${session.id}] Temporary disconnect (403) — keeping session intact and reconnecting...`);
                     if (session.pendingPairWaiter && session.currentSessionSection === 'CHROME_PAIR') {
-                        session.pendingPairWaiter.reject(new Error(`Connection rejected (${statusCode})`));
+                        session.pendingPairWaiter.reject(new Error('Connection rejected (403)'));
                     }
                     scheduleSessionReconnect(session, 5000);
                 } else if (statusCode === 440) {
@@ -2755,6 +2816,7 @@ async function startSession(session) {
                 }
             } else if (connection === 'open') {
                 session.consecutive401Count = 0;
+                session.consecutive405Count = 0;
                 if (session.currentSessionSection === 'CHROME_PAIR') {
                     console.log(`[SESSION][${session.id}] Paired in Section 1! Saving creds and switching to Section 2 (Android)...`);
                     try { await saveCreds(); } catch (_) {}
