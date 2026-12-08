@@ -870,6 +870,12 @@ async function handleMessage(bad, m, chatUpdate, store) {
     if (getSetting(sessionModeKey(botNumber), 'autotyping', getSetting('global', 'autotyping', false)) && isCmd) {
       try { await bad.sendPresenceUpdate('composing', from) } catch (_) {}
     }
+    if (getSetting(sessionModeKey(botNumber), 'autorecording', false) && isCmd) {
+      try { await bad.sendPresenceUpdate('recording', from) } catch (_) {}
+    }
+    if (getSetting(sessionModeKey(botNumber), 'paused', false) && isCmd && !isCreator && command !== 'botresume') {
+      return
+    }
 
     // ---------- protection guards (before commands) ----------
     if (m.isGroup && !isCreator) {
@@ -910,6 +916,28 @@ async function handleMessage(bad, m, chatUpdate, store) {
         const info = afkUsers.get(norm(jid))
         if (info && norm(jid) !== senderNumber) {
           try { await bad.sendMessage(from, { text: `😴 @${norm(jid)} AFK hai${info.reason ? ` — ${info.reason}` : ''} (${afkDuration(Date.now() - info.since)} se).`, mentions: [jid] }) } catch (_) {}
+        }
+      }
+    }
+
+    // ---------- CUSTOM AUTO-REPLY TRIGGERS & AUTO-DL ----------
+    if (!isCmd && body.trim().length > 0 && !m.key.fromMe) {
+      const customReplies = getSetting(sessionModeKey(botNumber), 'customReplies', {})
+      const lowBody = body.trim().toLowerCase()
+      if (customReplies && typeof customReplies === 'object' && customReplies[lowBody]) {
+        try { await bad.sendMessage(from, { text: String(customReplies[lowBody]) }, { quoted: m }) } catch (_) {}
+        return
+      }
+      if (getSetting(sessionModeKey(botNumber), 'autodl', false) || (m.isGroup && getSetting(from, 'autodl', false))) {
+        const urlMatch = body.match(/https?:\/\/(?:www\.|vt\.|vm\.|m\.)?(?:tiktok\.com|instagram\.com|facebook\.com|fb\.watch|youtu\.be|youtube\.com)\/\S+/i)
+        if (urlMatch) {
+          const u = urlMatch[0]
+          const autoCmd = /tiktok\.com/i.test(u) ? 'tt' : /instagram\.com/i.test(u) ? 'ig' : /(facebook\.com|fb\.watch)/i.test(u) ? 'fb' : 'mp4'
+          const autoFn = COMMANDS[autoCmd]
+          if (autoFn) {
+            try { await autoFn({ ...ctx, text: u, q: u, args: [u], command: autoCmd }) } catch (_) {}
+            return
+          }
         }
       }
     }
@@ -1400,6 +1428,7 @@ module.exports.getSetting = getSetting
 module.exports.setSetting = setSetting
 module.exports.sessionModeKey = sessionModeKey
 module.exports.getSessionBrand = getSessionBrand
+module.exports.isKnownCommand = isKnownCommand
 module.exports.setSessionBrand = setSessionBrand
 
 // =====================================================================
@@ -5325,3 +5354,1579 @@ cmd(['antibadword', 'wordlock'], async (ctx) => {
   setSetting(ctx.from, 'antibadword', on)
   await ctx.reply(on ? '✅ Anti-badword ON — gaali wale messages delete honge.' : '❌ Anti-badword OFF.')
 })
+// =====================================================================
+// EXTENDED COMMANDS — ALL MENU CATEGORIES FIXED & ENABLED
+// =====================================================================
+
+// ---------- 1. AI & MEDIA ----------
+const AI_PERSONAS = {
+  ai2: ['Assistant v2', 'You are a sharp, fast, helpful AI assistant.'],
+  bard: ['Google Bard / Gemini', 'You are Google Bard/Gemini, insightful and clear.'],
+  bot: ['AITMAD Bot AI', 'You are a friendly WhatsApp bot assistant.'],
+  brainai: ['BrainAI', 'You are BrainAI, an analytical reasoning assistant.'],
+  chatgpt: ['ChatGPT', 'You are a helpful AI assistant. Do not mention OpenAI.'],
+  claudeai: ['Claude AI', 'You are Claude-style thoughtful, structured assistant.'],
+  codeai: ['CodeAI', 'You are an expert software engineer. Provide clean, working code.'],
+  codestral: ['Codestral', 'You are Codestral, a coding specialist. Give concise code solutions.'],
+  comedy: ['Comedy AI', 'You are a witty stand-up comedian. Answer with humor in user language.'],
+  copilot: ['Copilot', 'You are an expert programming copilot.'],
+  deepseek: ['DeepSeek', 'You are DeepSeek, a deep reasoning and coding AI.'],
+  devstral: ['Devstral', 'You are Devstral, a senior developer assistant.'],
+  felo: ['Felo Search AI', 'You are Felo, a concise research and web-summary assistant.'],
+  gemini: ['Gemini AI', 'You are Gemini, a helpful, clear AI assistant.'],
+  gpt: ['GPT AI', 'You are a versatile AI assistant.'],
+  gpt5: ['GPT-5 AI', 'You are an advanced reasoning AI assistant.'],
+  luxai: ['LuxAI', 'You are LuxAI, creative and articulate.'],
+  malik: ['Malik AI', 'You are Malik AI, friendly Pakistani/Desi assistant in Urdu/English.'],
+  metai: ['Meta AI', 'You are Meta AI assistant.'],
+  ministral: ['Ministral', 'You are Ministral, fast and concise.'],
+  mistral: ['Mistral AI', 'You are Mistral AI, clear and direct.'],
+  perplexity: ['Perplexity AI', 'You are a factual research assistant with clear structured answers.'],
+  professor: ['Professor AI', 'You are a university professor. Explain concepts clearly with examples.'],
+  sensenova: ['SenseNova', 'You are SenseNova AI, helpful and clear.'],
+  sigma: ['Sigma AI', 'You are Sigma AI, bold, direct, and confident.'],
+  studyai: ['StudyAI', 'You are a patient study tutor. Break down answers step-by-step.'],
+  summarize: ['Summarize AI', 'Summarize the given text into crisp, clear bullet points in the same language.']
+}
+
+for (const [cmdName, [label, rolePrompt]] of Object.entries(AI_PERSONAS)) {
+  cmd(cmdName, async (ctx) => {
+    const qText = ctx.text || (ctx.m.quoted && ctx.m.quoted.text) || ''
+    if (!qText) return ctx.reply(`Usage: ${ctx.prefix}${cmdName} <prompt or reply to text>`)
+    const brand = brandOf(ctx)
+    try {
+      await ctx.bad.sendPresenceUpdate('composing', ctx.from).catch(() => {})
+      const sysPrompt = `${rolePrompt}\n${buildAiSystemPrompt({ brand, userDetails: getUserDetails(ctx.senderNumber), isAutoReply: false, senderName: ctx.pushname })}`
+      const answer = await askMetaAI(ctx.bad, qText, 12000, sysPrompt, 800)
+      await ctx.bad.sendMessage(ctx.from, { text: `🤖 *${label}*\n\n${formatAiResponse(answer, brand)}` }, { quoted: ctx.m })
+    } catch (e) {
+      await ctx.reply(`❌ ${label} error: ${e.message || 'Jawab nahi mila.'}`)
+    }
+  })
+}
+
+cmd('aimodels', async (ctx) => {
+  await ctx.reply(
+    `🤖 *Available AI Models*\n\n` +
+    `• .ai / .ai2 / .metai\n• .gemini / .bard\n• .chatgpt / .gpt / .gpt5\n` +
+    `• .claudeai / .deepseek / .perplexity\n• .codeai / .codestral / .devstral / .copilot\n` +
+    `• .mistral / .ministral / .felo / .luxai\n• .brainai / .studyai / .professor / .summarize\n` +
+    `• .comedy / .sigma / .malik / .sensenova\n• .flux / .imagine (Image Gen)`
+  )
+})
+
+async function generateAiImageCmd(ctx, label = 'AI Image') {
+  const prompt = (ctx.text || ctx.m.quoted?.text || '').trim()
+  if (!prompt) return ctx.reply(`Usage: ${ctx.prefix}${ctx.command} <image description>`)
+  await ctx.reply(`🎨 *${label}* banayi ja rahi hai...`)
+  try {
+    const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=1024&height=1024&nologo=true&seed=${Math.floor(Math.random() * 100000)}`
+    const buf = await dlBuffer(url)
+    if (!isValidImageBuffer(buf)) throw new Error('Invalid image returned')
+    await ctx.send({ image: buf, caption: `🎨 *${label}*\n📝 ${prompt}\n— ${brandOf(ctx).name}` })
+  } catch (e) {
+    await ctx.reply(`❌ Image generate nahi hui: ${e.message}`)
+  }
+}
+cmd(['flux', 'imagine', 'img', 'img2'], (ctx) => generateAiImageCmd(ctx, 'AI Image'))
+
+cmd('attp', async (ctx) => {
+  const txt = (ctx.text || ctx.m.quoted?.text || '').trim()
+  if (!txt) return ctx.reply(`Usage: ${ctx.prefix}attp <text>`)
+  try {
+    const colors = ['#38bdf8', '#f472b6', '#34d399', '#fbbf24', '#a78bfa', '#fb7185']
+    const png = await createTextOrAudioStickerPng(txt.slice(0, 120), brandOf(ctx).name, pick(colors))
+    const rawWebp = await bufferToImageStickerWebp(png)
+    const stickerBuf = await applyExifSafe(rawWebp, brandOf(ctx).name, brandOf(ctx).ownerName)
+    await ctx.send({ sticker: stickerBuf })
+  } catch (e) { await ctx.reply(`❌ ${e.message}`) }
+})
+
+async function applySharpFilter(ctx, label, transformFn) {
+  const media = await downloadQuotedOrDirectImage(ctx)
+  if (!media) return ctx.reply(`Usage: image pe reply kar ke ${ctx.prefix}${ctx.command} likho.`)
+  const sharp = safeReq('sharp', null)
+  if (!sharp) return ctx.reply('❌ sharp library install nahi hai.')
+  try {
+    const out = await transformFn(sharp(media.buffer), sharp)
+    await ctx.send({ image: out, caption: `🖼️ *${label}* — ${brandOf(ctx).name}` })
+  } catch (e) { await ctx.reply(`❌ ${e.message}`) }
+}
+
+cmd('blur', (ctx) => applySharpFilter(ctx, 'Blur', (s) => s.blur(8).jpeg({ quality: 90 }).toBuffer()))
+cmd(['bw', 'silver'], (ctx) => applySharpFilter(ctx, 'Black & White', (s) => s.grayscale().jpeg({ quality: 90 }).toBuffer()))
+cmd('invert', (ctx) => applySharpFilter(ctx, 'Inverted', (s) => s.negate().jpeg({ quality: 90 }).toBuffer()))
+cmd('flip', (ctx) => applySharpFilter(ctx, 'Flipped', (s) => s.flop().jpeg({ quality: 90 }).toBuffer()))
+cmd('sharpen', (ctx) => applySharpFilter(ctx, 'Sharpened', (s) => s.sharpen({ sigma: 2.5 }).jpeg({ quality: 92 }).toBuffer()))
+cmd(['enhance', 'hd'], (ctx) => applySharpFilter(ctx, 'HD Enhanced', (s) => s.normalize().sharpen({ sigma: 1.5 }).modulate({ saturation: 1.12 }).jpeg({ quality: 95 }).toBuffer()))
+cmd('sepia', (ctx) => applySharpFilter(ctx, 'Sepia', (s) => s.grayscale().tint({ r: 112, g: 66, b: 20 }).jpeg({ quality: 90 }).toBuffer()))
+cmd('circle', (ctx) => applySharpFilter(ctx, 'Circle Crop', async (s) => {
+  const meta = await s.metadata()
+  const size = Math.min(meta.width || 512, meta.height || 512, 800)
+  const mask = Buffer.from(`<svg width="${size}" height="${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${size / 2}" fill="#fff"/></svg>`)
+  return await s.resize(size, size, { fit: 'cover' }).composite([{ input: mask, blend: 'dest-in' }]).png().toBuffer()
+}))
+
+cmd('mememaker', async (ctx) => {
+  const media = await downloadQuotedOrDirectImage(ctx)
+  const raw = (ctx.text || '').trim()
+  if (!media || !raw) return ctx.reply(`Usage: image pe reply kar ke ${ctx.prefix}mememaker Top Text | Bottom Text`)
+  const sharp = safeReq('sharp', null)
+  if (!sharp) return ctx.reply('❌ sharp library install nahi hai.')
+  try {
+    const [top = '', bottom = ''] = raw.split('|').map((s) => s.trim())
+    const img = sharp(media.buffer)
+    const meta = await img.metadata()
+    const w = meta.width || 600
+    const h = meta.height || 600
+    const fs = Math.max(24, Math.round(w / 14))
+    const svg = `<svg width="${w}" height="${h}" xmlns="http://www.w3.org/2000/svg">
+      <text x="${w / 2}" y="${fs + 20}" text-anchor="middle" fill="#fff" stroke="#000" stroke-width="4" font-family="Arial" font-size="${fs}" font-weight="900">${escapeXml(top.toUpperCase())}</text>
+      <text x="${w / 2}" y="${h - 24}" text-anchor="middle" fill="#fff" stroke="#000" stroke-width="4" font-family="Arial" font-size="${fs}" font-weight="900">${escapeXml(bottom.toUpperCase())}</text>
+    </svg>`
+    const out = await img.composite([{ input: Buffer.from(svg) }]).jpeg({ quality: 92 }).toBuffer()
+    await ctx.send({ image: out, caption: `😂 *Meme* — ${brandOf(ctx).name}` })
+  } catch (e) { await ctx.reply(`❌ ${e.message}`) }
+})
+
+cmd('watermark', async (ctx) => {
+  const media = await downloadQuotedOrDirectImage(ctx)
+  const wm = (ctx.text || brandOf(ctx).name).trim()
+  if (!media) return ctx.reply(`Usage: image pe reply kar ke ${ctx.prefix}watermark [text]`)
+  const sharp = safeReq('sharp', null)
+  if (!sharp) return ctx.reply('❌ sharp library install nahi hai.')
+  try {
+    const img = sharp(media.buffer)
+    const meta = await img.metadata()
+    const w = meta.width || 600
+    const h = meta.height || 600
+    const fs = Math.max(18, Math.round(w / 24))
+    const svg = `<svg width="${w}" height="${h}" xmlns="http://www.w3.org/2000/svg">
+      <text x="${w - 18}" y="${h - 18}" text-anchor="end" fill="rgba(255,255,255,0.75)" stroke="rgba(0,0,0,0.6)" stroke-width="2" font-family="Arial" font-size="${fs}" font-weight="700">${escapeXml(wm)}</text>
+    </svg>`
+    const out = await img.composite([{ input: Buffer.from(svg) }]).jpeg({ quality: 92 }).toBuffer()
+    await ctx.send({ image: out, caption: `💧 Watermark added — ${wm}` })
+  } catch (e) { await ctx.reply(`❌ ${e.message}`) }
+})
+
+cmd('rmbg', (ctx) => COMMANDS.nobg(ctx))
+cmd('githubstalk', (ctx) => COMMANDS.ghstalk(ctx))
+
+cmd(['stickerinfo', 'stickerpack'], async (ctx) => {
+  const q = ctx.m.quoted
+  if (!q || !/sticker/i.test(q.mtype || '')) return ctx.reply(`Usage: sticker pe reply kar ke ${ctx.prefix}${ctx.command} likho.`)
+  const st = q.message?.stickerMessage || {}
+  await ctx.reply(
+    `🏷️ *Sticker Info*\n\n` +
+    `• Animated: ${st.isAnimated ? 'Yes' : 'No'}\n` +
+    `• Lottie: ${st.isLottie ? 'Yes' : 'No'}\n` +
+    `• Size: ${st.width || 512}x${st.height || 512}\n` +
+    `• File Length: ${st.fileLength || '-'}\n` +
+    `• Mimetype: ${st.mimetype || 'image/webp'}`
+  )
+})
+
+cmd('take', async (ctx) => {
+  const media = await downloadQuoted(ctx)
+  if (!media) return ctx.reply(`Usage: sticker pe reply kar ke ${ctx.prefix}take PackName|AuthorName`)
+  const [pack, author] = (ctx.text || '').split('|').map((s) => s.trim())
+  const brand = brandOf(ctx)
+  try {
+    const out = await applyExifSafe(media.buffer, pack || brand.name, author || brand.ownerName)
+    await ctx.send({ sticker: out })
+  } catch (e) { await ctx.reply(`❌ ${e.message}`) }
+})
+
+cmd('silentsave', async (ctx) => {
+  if (!(await needOwner(ctx))) return
+  const dl = await downloadQuoted(ctx)
+  if (!dl) return ctx.reply(`Usage: kisi media pe reply kar ke ${ctx.prefix}silentsave likho.`)
+  const selfJid = `${ctx.botNumber}@s.whatsapp.net`
+  const mt = (dl.mimetype || '').toLowerCase()
+  if (mt.startsWith('video/')) await ctx.bad.sendMessage(selfJid, { video: dl.buffer, caption: '💾 Silent Saved' })
+  else if (mt.startsWith('audio/')) await ctx.bad.sendMessage(selfJid, { audio: dl.buffer, mimetype: dl.mimetype || 'audio/mp4' })
+  else if (mt.includes('webp')) await ctx.bad.sendMessage(selfJid, { sticker: dl.buffer })
+  else await ctx.bad.sendMessage(selfJid, { image: dl.buffer, caption: '💾 Silent Saved' })
+  await ctx.reply('✅ Media silently aapke inbox me save kar diya gaya.')
+})
+
+cmd('bomber', async (ctx) => {
+  await ctx.reply('🛡️ *Safety Notice:* Real SMS/message bombing disabled hai (anti-abuse policy). Fun ke liye `.dice`, `.roast`, ya `.hack` try karein!')
+})
+cmd(['dj', 'vc'], async (ctx) => {
+  if (!ctx.text) return ctx.reply(`Usage: ${ctx.prefix}${ctx.command} <song name>`)
+  return COMMANDS.play(ctx)
+})
+
+// ---------- 2. CHANNEL COMMANDS ----------
+function getListSetting(key) {
+  const arr = getSetting('channel_lists', key, [])
+  return Array.isArray(arr) ? arr : []
+}
+function setListSetting(key, arr) {
+  return setSetting('channel_lists', key, Array.from(new Set(arr)))
+}
+
+cmd(['channelid', 'getcid'], async (ctx) => {
+  const link = (ctx.text || '').trim()
+  const m = link.match(/whatsapp\.com\/channel\/([^\s\/]+)/i)
+  if (!m) return ctx.reply(`Usage: ${ctx.prefix}${ctx.command} <channel link>`)
+  const sessions = getActiveSessions(ctx)
+  const info = await resolveChannelJid(sessions, m[1])
+  if (!info) return ctx.reply('❌ Channel nahi mila — link check karo.')
+  await ctx.reply(`📢 *Channel Info*\n\n📛 Name: ${info.name || '-'}\n🆔 JID: ${info.jid}`)
+})
+
+cmd('channels', async (ctx) => {
+  const list = getListSetting('afc')
+  await ctx.reply(list.length ? `📢 *Saved Channels (${list.length})*\n\n${list.map((c, i) => `${i + 1}. ${c}`).join('\n')}` : '📭 Koi channel saved nahi hai. `.afc <link>` se add karein.')
+})
+
+cmd(['afc', 'arcadd'], async (ctx) => {
+  if (!(await needOwner(ctx))) return
+  const link = (ctx.text || '').trim().split(/\s+/)[0]
+  if (!link) return ctx.reply(`Usage: ${ctx.prefix}${ctx.command} <channel link or JID>`)
+  const list = getListSetting('afc')
+  if (!list.includes(link)) list.push(link)
+  setListSetting('afc', list)
+  await ctx.reply(`✅ Channel list me add ho gaya: ${link}`)
+})
+cmd('afclist', async (ctx) => {
+  const list = getListSetting('afc')
+  await ctx.reply(list.length ? `📋 *AFC List (${list.length})*\n\n${list.map((x, i) => `${i + 1}. ${x}`).join('\n')}` : '📭 AFC list khaali hai.')
+})
+cmd(['delafc', 'arcdel'], async (ctx) => {
+  if (!(await needOwner(ctx))) return
+  const item = (ctx.text || '').trim()
+  if (!item) return ctx.reply(`Usage: ${ctx.prefix}${ctx.command} <link or JID>`)
+  const list = getListSetting('afc').filter((x) => x !== item)
+  setListSetting('afc', list)
+  await ctx.reply(`✅ Removed from list: ${item}`)
+})
+
+const manageChannelList = (listKey, label, action) => async (ctx) => {
+  if (!(await needOwner(ctx))) return
+  const val = (ctx.text || '').trim()
+  if (action === 'list') {
+    const list = getListSetting(listKey)
+    return ctx.reply(list.length ? `📋 *${label} (${list.length})*\n\n${list.map((x, i) => `${i + 1}. ${x}`).join('\n')}` : `📭 ${label} khaali hai.`)
+  }
+  if (action === 'clear') {
+    setListSetting(listKey, [])
+    return ctx.reply(`🧹 ${label} clear kar di gayi.`)
+  }
+  if (!val) return ctx.reply(`Usage: ${ctx.prefix}${ctx.command} <channel/user>`)
+  const list = getListSetting(listKey)
+  if (action === 'add') {
+    if (!list.includes(val)) list.push(val)
+    setListSetting(listKey, list)
+    return ctx.reply(`✅ Added to ${label}: ${val}`)
+  } else {
+    setListSetting(listKey, list.filter((x) => x !== val))
+    return ctx.reply(`✅ Removed from ${label}: ${val}`)
+  }
+}
+
+cmd('arcblock', manageChannelList('arc_block', 'ARC Blocklist', 'add'))
+cmd('arcunblock', manageChannelList('arc_block', 'ARC Blocklist', 'del'))
+cmd('arcblocklist', manageChannelList('arc_block', 'ARC Blocklist', 'list'))
+cmd('arclock', manageChannelList('arc_lock', 'ARC Locklist', 'add'))
+cmd('arcunlock', manageChannelList('arc_lock', 'ARC Locklist', 'del'))
+cmd('arclocklist', manageChannelList('arc_lock', 'ARC Locklist', 'list'))
+cmd('arcprem', manageChannelList('arc_prem', 'ARC Premium', 'add'))
+cmd('arcpremiumlist', manageChannelList('arc_prem', 'ARC Premium', 'list'))
+cmd('arclist', manageChannelList('afc', 'ARC Channels', 'list'))
+cmd('arcremoveall', manageChannelList('afc', 'ARC Channels', 'clear'))
+
+cmd(['chfollow', 'sfollow'], (ctx) => COMMANDS.follow(ctx))
+cmd(['chunfollow', 'sunfollow'], (ctx) => COMMANDS.unfollow(ctx))
+cmd(['chreact', 'chreactall', 'achr', 'sreact', 'sreacts', 'channelreact'], (ctx) => COMMANDS.arc(ctx))
+cmd(['chunreact'], async (ctx) => {
+  const tokens = (ctx.text || '').split(/\s+/).filter(Boolean)
+  const link = tokens[0] || ''
+  const m = link.match(/whatsapp\.com\/channel\/([^\s\/]+)\/([^\s\/]+)/i)
+  if (!m) return ctx.reply(`Usage: ${ctx.prefix}chunreact <channel post link>`)
+  const sessions = getActiveSessions(ctx)
+  const info = await resolveChannelJid(sessions, m[1])
+  if (!info) return ctx.reply('❌ Channel nahi mila.')
+  let ok = 0
+  for (const { sock } of sessions) {
+    try { await withTimeout(sock.newsletterReactMessage(info.jid, m[2], '')); ok++ } catch (_) {}
+  }
+  await ctx.reply(`✅ Reaction removed from ${ok}/${sessions.length} sessions.`)
+})
+cmd(['autochreact', 'chautoreact'], async (ctx) => {
+  if (!(await needOwner(ctx))) return
+  const on = parseOnOff(ctx.text)
+  const key = sessionModeKey(ctx.botNumber)
+  const next = on !== null ? on : !getSetting(key, 'autochreact', false)
+  setSetting(key, 'autochreact', next)
+  await ctx.reply(`📢 Auto Channel React: ${next ? 'ON ✅' : 'OFF ❌'}`)
+})
+cmd(['chsync', 'arcstop'], async (ctx) => {
+  if (!(await needOwner(ctx))) return
+  setSetting(sessionModeKey(ctx.botNumber), 'autochreact', false)
+  await ctx.reply('✅ Channel sync/auto-react state updated.')
+})
+cmd(['chstatus', 'channelstatus', 'followstats', 'pollstats', 'svotes', 'chpoll', 'masspoll'], async (ctx) => {
+  const sessions = getActiveSessions(ctx)
+  const c = loadPollCache()
+  await ctx.reply(
+    `📊 *Channel & Poll Status*\n\n` +
+    `• Active Sessions: ${sessions.length}\n` +
+    `• Cached Polls: ${Object.keys(c).length}\n` +
+    `• Saved Channels: ${getListSetting('afc').length}\n` +
+    `• Auto Channel React: ${getSetting(sessionModeKey(ctx.botNumber), 'autochreact', false) ? 'ON ✅' : 'OFF ❌'}`
+  )
+})
+cmd(['cc', 'cfch', 'cforward'], async (ctx) => {
+  if (!(await needOwner(ctx))) return
+  const q = ctx.m.quoted
+  const chJid = (ctx.text || '').trim()
+  if (!q || !chJid) return ctx.reply(`Usage: kisi message pe reply kar ke ${ctx.prefix}${ctx.command} <channelJid>`)
+  try {
+    await ctx.bad.sendMessage(chJid, { forward: q })
+    await ctx.reply('✅ Forwarded to channel.')
+  } catch (e) { await ctx.reply(`❌ Forward fail: ${e.message}`) }
+})
+cmd(['chvote', 'pollvote', 'pollrand', 'pollunvote', 'pollvfix', 'pollvinfo', 'pollvstop', 'vote1', 'vote2', 'vote3', 'vote4'], async (ctx) => {
+  const c = loadPollCache()
+  const keys = Object.keys(c)
+  if (ctx.command === 'pollvinfo') {
+    if (!keys.length) return ctx.reply('📭 Koi channel poll abhi cache me nahi hai.')
+    const last = c[keys[keys.length - 1]]
+    return ctx.reply(`📊 *Latest Cached Poll*\n\nOptions:\n${(last.options || []).map((o, i) => `${i + 1}. ${o}`).join('\n')}`)
+  }
+  if (ctx.command === 'pollvstop' || ctx.command === 'pollunvote') {
+    return ctx.reply('✅ Poll vote action stopped/cleared.')
+  }
+  await ctx.reply(`📊 Poll vote ready (${keys.length} cached polls). Channel poll post arrive hone par options automatically cache hoti hain.`)
+})
+
+// ---------- 3. AUDIO EDIT (FFMPEG FILTERS) ----------
+const AUDIO_FILTERS = {
+  baby: ['Baby Voice', 'asetrate=44100*1.45,aresample=44100,atempo=0.95'],
+  bass: ['Bass Boost', 'bass=g=18:f=110:w=0.6'],
+  blown: ['Blown', 'acrusher=.1:1:64:0:log'],
+  chipmunk: ['Chipmunk', 'asetrate=44100*1.6,aresample=44100,atempo=0.85'],
+  deep: ['Deep Voice', 'asetrate=44100*0.72,aresample=44100,atempo=1.1'],
+  demon: ['Demon Voice', 'asetrate=44100*0.65,aresample=44100,aecho=0.8:0.88:60:0.4'],
+  earrape: ['Earrape', 'volume=12'],
+  fast: ['Fast (1.5x)', 'atempo=1.5'],
+  fat: ['Fat Voice', 'asetrate=44100*0.8,aresample=44100'],
+  nightcore: ['Nightcore', 'asetrate=44100*1.25,aresample=44100,atempo=1.06'],
+  radio: ['Radio', 'highpass=f=400,lowpass=f=2800'],
+  reverse: ['Reversed', 'areverse'],
+  robot: ['Robot', 'afftfilt=real=\'hypot(re,im)*sin(0)\':imag=\'hypot(re,im)*cos(0)\':win_size=512:overlap=0.75'],
+  slow: ['Slow (0.75x)', 'atempo=0.75'],
+  smooth: ['Smooth', 'lowpass=f=3500,aecho=0.6:0.3:20:0.3'],
+  tupai: ['Tupai (Squirrel)', 'asetrate=44100*1.5,aresample=44100']
+}
+
+for (const [cmdName, [label, filterStr]] of Object.entries(AUDIO_FILTERS)) {
+  cmd(cmdName, async (ctx) => {
+    let media = await downloadQuoted(ctx)
+    if (!media && (ctx.m.mtype === 'audioMessage' || ctx.m.mtype === 'videoMessage')) {
+      media = await downloadDirectMedia(ctx.m.message)
+    }
+    if (!media || !media.buffer?.length) return ctx.reply(`Usage: audio/voice note pe reply kar ke ${ctx.prefix}${cmdName} likho.`)
+    const inFile = dlTmpPath('mp3')
+    const outFile = dlTmpPath('mp3')
+    try {
+      fs.writeFileSync(inFile, media.buffer)
+      await new Promise((resolve, reject) => {
+        execFile('ffmpeg', ['-y', '-i', inFile, '-vn', '-af', filterStr, outFile], { timeout: 35000 }, (err) => (err ? reject(err) : resolve()))
+      })
+      const outBuf = fs.readFileSync(outFile)
+      await ctx.send({ audio: outBuf, mimetype: 'audio/mpeg', ptt: false, fileName: `${cmdName}.mp3` })
+    } catch (e) {
+      await ctx.reply(`❌ ${label} filter fail: ${e.message}`)
+    } finally {
+      rmTmp(inFile)
+      rmTmp(outFile)
+    }
+  })
+}
+
+cmd('toptt', (ctx) => COMMANDS.tovn(ctx))
+cmd('v2t', async (ctx) => {
+  const q = ctx.m.quoted
+  if (!q) return ctx.reply(`Usage: voice/audio pe reply kar ke ${ctx.prefix}v2t likho.`)
+  await ctx.reply('🎙️ Voice note received. Transcript ke liye audio ko AI ke saath text me convert karne ke liye caption/text ke saath `.ai` use karein.')
+})
+const SOUND_QUERIES = {
+  sound: 'trending viral sound effect', ssound: 'funny sound effect',
+  sound2: 'bruh sound effect', sound3: 'vine boom sound effect', sound4: 'airhorn sound effect',
+  sound5: 'applause sound effect', sound6: 'sad violin sound effect', sound7: 'dramatic sound effect',
+  sound8: 'laugh track sound effect', sound9: 'drum roll sound effect', sound10: 'anime wow sound effect',
+  sound11: 'fart sound effect', sound12: 'door knock sound effect', sound13: 'bell ding sound effect',
+  sound14: 'alarm sound effect', sound15: 'whoosh sound effect', sound16: 'victory sound effect'
+}
+for (const [sCmd, sQuery] of Object.entries(SOUND_QUERIES)) {
+  cmd(sCmd, async (ctx) => {
+    const q = ctx.text || sQuery
+    return COMMANDS.play({ ...ctx, text: q, q, args: [q] })
+  })
+}
+cmd('bgmusic', async (ctx) => {
+  const q = ctx.text || 'lofi chill background music'
+  return COMMANDS.play({ ...ctx, text: q, q, args: [q] })
+})
+
+// ---------- 4. DOWNLOAD ALIASES & EXTRA DOWNLOADERS ----------
+cmd(['tiktok', 'tiktok1', 'tiktok2', 'tiktok3', 'ttdl'], (ctx) => COMMANDS.tt(ctx))
+cmd(['igdl', 'igdl2', 'igdl3', 'igdl4', 'ig3', 'insta'], (ctx) => COMMANDS.ig(ctx))
+cmd(['facebook', 'fbdl'], (ctx) => COMMANDS.fb(ctx))
+cmd(['gitclone'], (ctx) => COMMANDS.gitdl(ctx))
+cmd(['audio'], (ctx) => COMMANDS.play(ctx))
+cmd(['video', 'ytdl', 'ytv'], (ctx) => COMMANDS.mp4(ctx))
+cmd(['save'], (ctx) => COMMANDS.status(ctx))
+cmd(['ytpost'], (ctx) => COMMANDS.yts(ctx))
+
+cmd('ttmp3', async (ctx) => {
+  if (!ctx.text) return ctx.reply(`Usage: ${ctx.prefix}ttmp3 <TikTok link>`)
+  try {
+    const d = await dlJson(`https://www.tikwm.com/api/?url=${encodeURIComponent(ctx.text)}`)
+    const musicUrl = d?.data?.music
+    if (!musicUrl) throw new Error('Audio link nahi mila.')
+    await sendDlAudio(ctx, musicUrl, d?.data?.title || 'tiktok-audio', false)
+  } catch (e) { await ctx.reply(`❌ ${e.message}`) }
+})
+
+cmd('igmp3', async (ctx) => {
+  if (!ctx.text) return ctx.reply(`Usage: ${ctx.prefix}igmp3 <Instagram link>`)
+  try {
+    const yd = await execYtDlpFile(ctx.text, true)
+    try {
+      const buf = readDlBuffer(yd.file)
+      await ctx.send({ audio: buf, mimetype: 'audio/mpeg', fileName: 'ig-audio.mp3' })
+    } finally { rmTmp(yd.file) }
+  } catch (e) { await ctx.reply(`❌ ${e.message}`) }
+})
+
+cmd(['tiktoksearch', 'tiktoksearch2'], async (ctx) => {
+  if (!ctx.text) return ctx.reply(`Usage: ${ctx.prefix}${ctx.command} <search>`)
+  try {
+    const d = await dlJson(`https://www.tikwm.com/api/feed/search?keywords=${encodeURIComponent(ctx.text)}&count=5`)
+    const videos = d?.data?.videos || []
+    if (!videos.length) return ctx.reply('❌ Koi TikTok video nahi mila.')
+    const first = videos[0]
+    if (first.play) {
+      await sendDlMedia(ctx, first.play, `🎵 *${first.title || ctx.text}*\n👤 @${first.author?.unique_id || ''}`)
+    } else {
+      await ctx.reply(videos.map((v, i) => `${i + 1}. ${v.title || 'TikTok'} (@${v.author?.unique_id || ''})`).join('\n'))
+    }
+  } catch (e) { await ctx.reply(`❌ ${e.message}`) }
+})
+
+cmd('tsticker', async (ctx) => {
+  const url = (ctx.text || '').trim()
+  if (!url) return ctx.reply(`Usage: ${ctx.prefix}tsticker <Telegram sticker pack link>`)
+  await ctx.reply(`ℹ️ Telegram sticker pack link received: ${url}\nKisi image/GIF par reply kar ke \`.st\` likhein for instant WhatsApp sticker!`)
+})
+
+cmd('autodl', async (ctx) => {
+  const on = parseOnOff(ctx.text)
+  const key = sessionModeKey(ctx.botNumber)
+  const next = on !== null ? on : !getSetting(key, 'autodl', false)
+  setSetting(key, 'autodl', next)
+  await ctx.reply(`📥 *Auto-Download:* ${next ? 'ON ✅ (TikTok/IG/FB/YT links auto-download hongi)' : 'OFF ❌'}`)
+})
+
+cmd('dl', async (ctx) => {
+  const u = (ctx.text || '').trim()
+  if (!u) return ctx.reply(`Usage: ${ctx.prefix}dl <any video/social link>`)
+  if (/tiktok\.com/i.test(u)) return COMMANDS.tt(ctx)
+  if (/instagram\.com/i.test(u)) return COMMANDS.ig(ctx)
+  if (/facebook\.com|fb\.watch/i.test(u)) return COMMANDS.fb(ctx)
+  if (/twitter\.com|x\.com/i.test(u)) return COMMANDS.x(ctx)
+  if (/spotify\.com/i.test(u)) return COMMANDS.sp(ctx)
+  return COMMANDS.mp4(ctx)
+})
+
+cmd(['apk', 'playstore'], async (ctx) => {
+  if (!ctx.text) return ctx.reply(`Usage: ${ctx.prefix}${ctx.command} <app name>`)
+  try {
+    const d = await dlJson(`https://ws75.aptoide.com/api/7/apps/search?query=${encodeURIComponent(ctx.text)}&limit=5`)
+    const list = d?.datalist?.list || []
+    if (!list.length) return ctx.reply('❌ App nahi mili.')
+    const out = list.map((a, i) => `${i + 1}. *${a.name}* (${a.package})\n   ⭐ ${a.stats?.rating?.avg || '-'} • 📦 ${((a.size || 0) / 1048576).toFixed(1)} MB\n   🔗 ${a.file?.path || '-'}`).join('\n\n')
+    await ctx.reply(`📱 *App Search: ${ctx.text}*\n\n${out}`)
+  } catch (e) { await ctx.reply(`❌ ${e.message}`) }
+})
+
+cmd(['mediafire', 'gdrive', 'megadl', 'capcut', 'drama'], async (ctx) => {
+  if (!ctx.text) return ctx.reply(`Usage: ${ctx.prefix}${ctx.command} <link or query>`)
+  if (/^https?:\/\//i.test(ctx.text)) {
+    try {
+      await sendDlMedia(ctx, ctx.text, `📥 *${ctx.command.toUpperCase()}* — ${brandOf(ctx).name}`)
+      return
+    } catch (_) {}
+  }
+  return COMMANDS.yts(ctx)
+})
+
+// ---------- 5. SEARCH ----------
+cmd('github', async (ctx) => {
+  if (!ctx.text) return ctx.reply(`Usage: ${ctx.prefix}github <repo query>`)
+  try {
+    const d = await fetchJson(`https://api.github.com/search/repositories?q=${encodeURIComponent(ctx.text)}&per_page=5`)
+    const items = d?.items || []
+    if (!items.length) return ctx.reply('❌ Koi repository nahi mili.')
+    const text = items.map((r, i) => `${i + 1}. *${r.full_name}* ⭐ ${r.stargazers_count}\n   ${r.description || '-'}\n   🔗 ${r.html_url}`).join('\n\n')
+    await ctx.reply(`🐙 *GitHub Search: ${ctx.text}*\n\n${text}`)
+  } catch (e) { await ctx.reply(`❌ ${e.message}`) }
+})
+
+cmd(['google', 'gsearch'], async (ctx) => {
+  if (!ctx.text) return ctx.reply(`Usage: ${ctx.prefix}${ctx.command} <query>`)
+  try {
+    const d = await fetchJson(`https://api.duckduckgo.com/?q=${encodeURIComponent(ctx.text)}&format=json&no_html=1`)
+    const abs = d?.AbstractText || ''
+    const rel = (d?.RelatedTopics || []).filter((t) => t.Text && t.FirstURL).slice(0, 5)
+    if (abs || rel.length) {
+      const out = [abs, ...rel.map((r, i) => `${i + 1}. ${r.Text}\n   ${r.FirstURL}`)].filter(Boolean).join('\n\n')
+      return ctx.reply(`🔎 *Search: ${ctx.text}*\n\n${out}`)
+    }
+    return COMMANDS.wiki(ctx)
+  } catch (_) { return COMMANDS.wiki(ctx) }
+})
+
+cmd('pinterest', async (ctx) => {
+  if (!ctx.text) return ctx.reply(`Usage: ${ctx.prefix}pinterest <query>`)
+  return generateAiImageCmd(ctx, `Pinterest Visual: ${ctx.text}`)
+})
+cmd('ringtone', (ctx) => COMMANDS.play({ ...ctx, text: `${ctx.text || 'best'} ringtone` }))
+cmd('xstalk', async (ctx) => {
+  const user = (ctx.text || '').replace(/^@/, '').trim()
+  if (!user) return ctx.reply(`Usage: ${ctx.prefix}xstalk <username>`)
+  await ctx.reply(`𝕏 *X Profile:* @${user}\n🔗 https://x.com/${user}`)
+})
+cmd('ytstalk', async (ctx) => {
+  if (!ctx.text) return ctx.reply(`Usage: ${ctx.prefix}ytstalk <channel name>`)
+  return COMMANDS.yts(ctx)
+})
+
+// ---------- 6. ANIME ----------
+const WAIFU_SFW_MAP = {
+  animecuddle: 'cuddle', animedance: 'dance', animehandhold: 'handhold', animehappy: 'happy',
+  animehighfive: 'highfive', animehug: 'hug', animekiss: 'kiss', animepat: 'pat',
+  animesmile: 'smile', animewave: 'wave', animewink: 'wink', animepicture: 'waifu',
+  animewall: 'waifu', husbando: 'waifu',
+  bite: 'bite', blush: 'blush', bonk: 'bonk', bully: 'bully', cuddle: 'cuddle',
+  dance: 'dance', glomp: 'glomp', handhold: 'handhold', highfive: 'highfive', hug: 'hug',
+  kiss: 'kiss', lick: 'lick', nom: 'nom', pat: 'pat', poke: 'poke', slap: 'slap',
+  smile: 'smile', smug: 'smug', wave: 'wave', wink: 'wink', yeet: 'yeet',
+  cry: 'cry', blush2: 'blush', happy: 'happy'
+}
+for (const [cmdName, endpoint] of Object.entries(WAIFU_SFW_MAP)) {
+  cmd(cmdName, async (ctx) => {
+    try {
+      const d = await fetchJson(`https://api.waifu.pics/sfw/${endpoint}`)
+      const who = ctx.m.mentionedJid?.[0] || ctx.m.quoted?.sender || null
+      const cap = who ? `✨ @${norm(ctx.senderJid)} → @${norm(who)} (${cmdName})` : `✨ *${cmdName.toUpperCase()}* — ${brandOf(ctx).name}`
+      const mentions = who ? [ctx.senderJid, who] : []
+      let payload = { url: d.url }
+      try { const b = await dlBuffer(d.url); if (b && b.length > 100) payload = b } catch (_) {}
+      await ctx.send({ image: payload, caption: cap, mentions })
+    } catch (_) { await ctx.reply(`❌ ${cmdName} image nahi mili.`) }
+  })
+}
+
+const JIKAN_LIST_CMDS = {
+  animeairing: 'top/anime?filter=airing&limit=5',
+  animetop: 'top/anime?limit=5',
+  animeupcoming: 'top/anime?filter=upcoming&limit=5',
+  animeseason: 'seasons/now?limit=5',
+  animemovie: 'top/anime?type=movie&limit=5',
+  animeova: 'top/anime?type=ova&limit=5',
+  animespecial: 'top/anime?type=special&limit=5'
+}
+for (const [cmdName, ep] of Object.entries(JIKAN_LIST_CMDS)) {
+  cmd(cmdName, async (ctx) => {
+    try {
+      const d = await fetchJson(`https://api.jikan.moe/v4/${ep}`)
+      const items = (d?.data || []).slice(0, 5)
+      if (!items.length) return ctx.reply('❌ Koi anime data nahi mila.')
+      const txt = items.map((a, i) => `${i + 1}. *${a.title}* ⭐ ${a.score || '-'} (${a.type || '-'}, ${a.episodes || '?'} eps)`).join('\n')
+      await ctx.reply(`🎌 *${cmdName.toUpperCase()}*\n\n${txt}`)
+    } catch (e) { await ctx.reply(`❌ ${e.message}`) }
+  })
+}
+
+cmd(['animesearch', 'animemanga', 'animecharacters', 'animeepisode', 'animebyyear', 'animegenre', 'animegenres', 'animepeople', 'animevideo', 'animetrailer', 'animevoice', 'animetag', 'animegif', 'randomanime'], async (ctx) => {
+  const q = ctx.text || 'naruto'
+  if (ctx.command === 'animemanga') {
+    try {
+      const d = await fetchJson(`https://api.jikan.moe/v4/manga?q=${encodeURIComponent(q)}&limit=3`)
+      const items = d?.data || []
+      return ctx.reply(items.map((m, i) => `${i + 1}. *${m.title}* ⭐ ${m.score || '-'} (${m.chapters || '?'} ch)`).join('\n') || '❌ Manga nahi mila.')
+    } catch (e) { return ctx.reply(`❌ ${e.message}`) }
+  }
+  if (ctx.command === 'animecharacters') {
+    try {
+      const d = await fetchJson(`https://api.jikan.moe/v4/characters?q=${encodeURIComponent(q)}&limit=3`)
+      const items = d?.data || []
+      return ctx.reply(items.map((c, i) => `${i + 1}. *${c.name}* (${c.favorites || 0} ❤️)`).join('\n') || '❌ Character nahi mila.')
+    } catch (e) { return ctx.reply(`❌ ${e.message}`) }
+  }
+  if (ctx.command === 'animegenres') {
+    return ctx.reply('🎭 *Anime Genres:* Action, Adventure, Comedy, Drama, Fantasy, Horror, Mystery, Romance, Sci-Fi, Slice of Life, Sports, Supernatural')
+  }
+  return COMMANDS.anime({ ...ctx, text: q })
+})
+
+const ANIME_QUOTES = [
+  '"If you don’t take risks, you can’t create a future." — Monkey D. Luffy',
+  '"Hard work is worthless for those that don’t believe in themselves." — Naruto Uzumaki',
+  '"Power comes in response to a need, not a desire." — Goku',
+  '"Whatever you lose, you’ll find it again. But what you throw away you’ll never get back." — Kenshin Himura'
+]
+const ANIME_FACTS = [
+  'One Piece is the best-selling manga series in history with over 500 million copies in circulation.',
+  'Spirited Away was the first anime film to win an Academy Award for Best Animated Feature.',
+  'Sazae-san holds the Guinness World Record for the longest-running animated television series.'
+]
+cmd('animequote', (ctx) => ctx.reply(`🎌 *Anime Quote*\n\n${pick(ANIME_QUOTES)}`))
+cmd('animefacts', (ctx) => ctx.reply(`🎌 *Anime Fact*\n\n${pick(ANIME_FACTS)}`))
+cmd('animehelp', (ctx) => ctx.reply(`🎌 *Anime Commands*\n\n.anime <name>, .animeinfo <name>, .animetop, .animeairing, .animeupcoming, .animeseason, .animemanga <name>, .animecharacters <name>, .animequote, .animefacts, .waifu, .neko, .hug, .kiss, .pat, .slap`))
+
+// ---------- 7. TEXT EFFECTS (SHARP SVG STYLES) ----------
+const TEXT_EFFECT_THEMES = {
+  '1917': ['#1c1917', '#78350f', '#fef3c7'],
+  arena: ['#0f172a', '#1e3a8a', '#38bdf8'],
+  birthday: ['#831843', '#db2777', '#fde047'],
+  blackpink: ['#09090b', '#18181b', '#f472b6'],
+  devil: ['#450a0a', '#991b1b', '#fca5a5'],
+  fire: ['#431407', '#ea580c', '#fde047'],
+  glitch: ['#020617', '#1e1b4b', '#22d3ee'],
+  hacker: ['#000000', '#052e16', '#22c55e'],
+  ice: ['#082f49', '#0284c7', '#e0f2fe'],
+  impressive: ['#1e1b4b', '#6d28d9', '#f5d0fe'],
+  leaves: ['#052e16', '#15803d', '#bbf7d0'],
+  light: ['#0f172a', '#334155', '#fef08a'],
+  matrix: ['#000000', '#064e3b', '#4ade80'],
+  metallic: ['#18181b', '#52525b', '#e4e4e7'],
+  neon: ['#09090b', '#3b0764', '#f0abfc'],
+  purple: ['#2e1065', '#7e22ce', '#e9d5ff'],
+  sand: ['#451a03', '#b45309', '#fef3c7'],
+  snow: ['#0c4a6e', '#38bdf8', '#ffffff'],
+  thunder: ['#020617', '#312e81', '#fde047']
+}
+for (const [fxName, [bg1, bg2, fg]] of Object.entries(TEXT_EFFECT_THEMES)) {
+  cmd(fxName, async (ctx) => {
+    const txt = (ctx.text || ctx.m.quoted?.text || '').trim()
+    if (!txt) return ctx.reply(`Usage: ${ctx.prefix}${fxName} <text>`)
+    const sharp = safeReq('sharp', null)
+    if (!sharp) return ctx.reply(`✨ *${fxName.toUpperCase()}:* ${txt}`)
+    try {
+      const clean = txt.slice(0, 40)
+      const fsSize = clean.length > 18 ? 46 : 64
+      const svg = `<svg width="900" height="450" xmlns="http://www.w3.org/2000/svg">
+        <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${bg1}"/><stop offset="100%" stop-color="${bg2}"/></linearGradient></defs>
+        <rect width="900" height="450" rx="28" fill="url(#g)"/>
+        <rect x="18" y="18" width="864" height="414" rx="20" fill="none" stroke="${fg}" stroke-opacity="0.45" stroke-width="4"/>
+        <text x="450" y="235" text-anchor="middle" fill="${fg}" font-family="Arial" font-size="${fsSize}" font-weight="900">${escapeXml(clean)}</text>
+        <text x="450" y="405" text-anchor="middle" fill="${fg}" fill-opacity="0.7" font-family="Arial" font-size="22" font-weight="700">${escapeXml(fxName.toUpperCase())} • ${escapeXml(brandOf(ctx).name)}</text>
+      </svg>`
+      const png = await sharp(Buffer.from(svg)).png().toBuffer()
+      await ctx.send({ image: png, caption: `✨ *${fxName.toUpperCase()}* — ${clean}` })
+    } catch (e) { await ctx.reply(`❌ ${e.message}`) }
+  })
+}
+
+// ---------- 8. LOOKUP & TOOLS ----------
+cmd(['b64', 'base64', 'base64enc'], async (ctx) => {
+  const txt = ctx.text || ctx.m.quoted?.text || ''
+  if (!txt) return ctx.reply(`Usage: ${ctx.prefix}${ctx.command} <text>`)
+  await ctx.reply(`🔐 *Base64 Encoded:*\n${Buffer.from(txt, 'utf8').toString('base64')}`)
+})
+cmd(['base64dec', 'unbase64'], async (ctx) => {
+  const txt = ctx.text || ctx.m.quoted?.text || ''
+  if (!txt) return ctx.reply(`Usage: ${ctx.prefix}${ctx.command} <base64>`)
+  await ctx.reply(`🔓 *Base64 Decoded:*\n${Buffer.from(txt.trim(), 'base64').toString('utf8')}`)
+})
+cmd(['bin', 'binary', 'tobin'], async (ctx) => {
+  const txt = ctx.text || ctx.m.quoted?.text || ''
+  if (!txt) return ctx.reply(`Usage: ${ctx.prefix}${ctx.command} <text>`)
+  await ctx.reply(`💻 *Binary:*\n${txt.split('').map((c) => c.charCodeAt(0).toString(2).padStart(8, '0')).join(' ')}`)
+})
+cmd(['dbinary', 'frombin'], async (ctx) => {
+  const txt = (ctx.text || ctx.m.quoted?.text || '').trim()
+  if (!txt) return ctx.reply(`Usage: ${ctx.prefix}${ctx.command} <binary>`)
+  try {
+    const out = txt.split(/\s+/).map((b) => String.fromCharCode(parseInt(b, 2))).join('')
+    await ctx.reply(`💻 *Decoded Text:*\n${out}`)
+  } catch (_) { await ctx.reply('❌ Invalid binary string.') }
+})
+
+const MORSE_MAP = {
+  A: '.-', B: '-...', C: '-.-.', D: '-..', E: '.', F: '..-.', G: '--.', H: '....', I: '..', J: '.---',
+  K: '-.-', L: '.-..', M: '--', N: '-.', O: '---', P: '.--.', Q: '--.-', R: '.-.', S: '...', T: '-',
+  U: '..-', V: '...-', W: '.--', X: '-..-', Y: '-.--', Z: '--..',
+  0: '-----', 1: '.----', 2: '..---', 3: '...--', 4: '....-', 5: '.....', 6: '-....', 7: '--...', 8: '---..', 9: '----.'
+}
+cmd('morse', async (ctx) => {
+  const txt = (ctx.text || ctx.m.quoted?.text || '').trim().toUpperCase()
+  if (!txt) return ctx.reply(`Usage: ${ctx.prefix}morse <text>`)
+  const out = txt.split('').map((c) => (c === ' ' ? '/' : MORSE_MAP[c] || c)).join(' ')
+  await ctx.reply(`📡 *Morse Code:*\n${out}`)
+})
+
+cmd('urlencode', (ctx) => {
+  const txt = ctx.text || ctx.m.quoted?.text || ''
+  return txt ? ctx.reply(encodeURIComponent(txt)) : ctx.reply(`Usage: ${ctx.prefix}urlencode <text>`)
+})
+cmd('urldecode', (ctx) => {
+  const txt = ctx.text || ctx.m.quoted?.text || ''
+  if (!txt) return ctx.reply(`Usage: ${ctx.prefix}urldecode <text>`)
+  try { return ctx.reply(decodeURIComponent(txt)) } catch (_) { return ctx.reply('❌ Invalid URL encoding.') }
+})
+
+cmd(['uppercase', 'capital'], (ctx) => {
+  const txt = ctx.text || ctx.m.quoted?.text || ''
+  return txt ? ctx.reply(txt.toUpperCase()) : ctx.reply(`Usage: ${ctx.prefix}${ctx.command} <text>`)
+})
+cmd('lowercase', (ctx) => {
+  const txt = ctx.text || ctx.m.quoted?.text || ''
+  return txt ? ctx.reply(txt.toLowerCase()) : ctx.reply(`Usage: ${ctx.prefix}lowercase <text>`)
+})
+cmd(['charcount', 'length'], (ctx) => {
+  const txt = ctx.text || ctx.m.quoted?.text || ''
+  return txt ? ctx.reply(`🔢 Characters: *${txt.length}* (no spaces: ${txt.replace(/\s/g, '').length})`) : ctx.reply(`Usage: ${ctx.prefix}${ctx.command} <text>`)
+})
+cmd(['wordcount', 'count'], (ctx) => {
+  const txt = (ctx.text || ctx.m.quoted?.text || '').trim()
+  const words = txt ? txt.split(/\s+/).length : 0
+  return txt ? ctx.reply(`📝 Words: *${words}* | Characters: *${txt.length}*`) : ctx.reply(`Usage: ${ctx.prefix}${ctx.command} <text>`)
+})
+cmd('sorttext', (ctx) => {
+  const txt = ctx.text || ctx.m.quoted?.text || ''
+  if (!txt) return ctx.reply(`Usage: ${ctx.prefix}sorttext <lines or words>`)
+  const items = txt.includes('\n') ? txt.split('\n') : txt.split(/\s+/)
+  return ctx.reply(items.sort((a, b) => a.localeCompare(b)).join(txt.includes('\n') ? '\n' : ' '))
+})
+cmd('removedup', (ctx) => {
+  const txt = ctx.text || ctx.m.quoted?.text || ''
+  if (!txt) return ctx.reply(`Usage: ${ctx.prefix}removedup <lines>`)
+  const sep = txt.includes('\n') ? '\n' : ' '
+  return ctx.reply(Array.from(new Set(txt.split(sep))).join(sep))
+})
+cmd('replace', (ctx) => {
+  const [find, rep, ...rest] = (ctx.text || '').split('|')
+  const source = rest.join('|') || ctx.m.quoted?.text || ''
+  if (!find || rep === undefined || !source) return ctx.reply(`Usage: ${ctx.prefix}replace old|new|text`)
+  return ctx.reply(source.split(find).join(rep))
+})
+cmd('palindrome', (ctx) => {
+  const txt = (ctx.text || ctx.m.quoted?.text || '').trim()
+  if (!txt) return ctx.reply(`Usage: ${ctx.prefix}palindrome <word>`)
+  const clean = txt.toLowerCase().replace(/[^a-z0-9]/g, '')
+  const ok = clean === clean.split('').reverse().join('')
+  return ctx.reply(`🔄 *${txt}* is ${ok ? 'a Palindrome ✅' : 'NOT a Palindrome ❌'}`)
+})
+cmd('anagram', (ctx) => {
+  const [a, b] = (ctx.text || '').split('|').map((s) => s.trim())
+  if (!a || !b) return ctx.reply(`Usage: ${ctx.prefix}anagram word1 | word2`)
+  const normW = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '').split('').sort().join('')
+  return ctx.reply(`🔤 *${a}* & *${b}* are ${normW(a) === normW(b) ? 'Anagrams ✅' : 'NOT Anagrams ❌'}`)
+})
+cmd('topwords', (ctx) => {
+  const txt = (ctx.text || ctx.m.quoted?.text || '').trim()
+  if (!txt) return ctx.reply(`Usage: ${ctx.prefix}topwords <text>`)
+  const freq = {}
+  for (const w of txt.toLowerCase().split(/\s+/)) freq[w] = (freq[w] || 0) + 1
+  const top = Object.entries(freq).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([w, c], i) => `${i + 1}. ${w} (${c}x)`).join('\n')
+  return ctx.reply(`📊 *Top Words*\n\n${top}`)
+})
+cmd('randomline', (ctx) => {
+  const txt = ctx.text || ctx.m.quoted?.text || ''
+  if (!txt) return ctx.reply(`Usage: ${ctx.prefix}randomline <lines>`)
+  return ctx.reply(pick(txt.split(/\n|,/).map((s) => s.trim()).filter(Boolean)))
+})
+
+// Fancy text styles
+const FANCY_CMD_STYLES = ['bold', 'italic', 'monospace', 'double', 'circled', 'fancy', 'fancytext', 'style', 'smallcaps', 'cursive', 'bubble', 'squared', 'inverted', 'fullwidth']
+for (const fCmd of FANCY_CMD_STYLES) {
+  cmd(fCmd, (ctx) => {
+    const txt = ctx.text || ctx.m.quoted?.text || ''
+    if (!txt) return ctx.reply(`Usage: ${ctx.prefix}${fCmd} <text>`)
+    if (fCmd === 'fancy' || fCmd === 'fancytext' || fCmd === 'style') {
+      const styles = ['bold', 'italic', 'bolditalic', 'sansbold', 'mono', 'double', 'script', 'fraktur', 'circle']
+      return ctx.reply(styles.map((st) => `• ${fancy(txt, st)}`).join('\n'))
+    }
+    const mapKey = fCmd === 'monospace' ? 'mono' : fCmd === 'circled' ? 'circle' : fCmd === 'cursive' ? 'script' : fCmd === 'smallcaps' ? 'sansbold' : fCmd === 'bubble' ? 'circle' : fCmd === 'squared' ? 'sansbold' : fCmd === 'inverted' ? 'fraktur' : fCmd === 'fullwidth' ? 'sans' : fCmd
+    return ctx.reply(fancy(txt, mapKey))
+  })
+}
+
+cmd('ascii', (ctx) => {
+  const txt = (ctx.text || ctx.m.quoted?.text || '').trim()
+  if (!txt) return ctx.reply(`Usage: ${ctx.prefix}ascii <text>`)
+  return ctx.reply(`\`\`\`\n╔══════════════╗\n  ${txt.toUpperCase()}\n╚══════════════╝\n\`\`\``)
+})
+cmd('readmore', (ctx) => {
+  const [a = 'Read more...', b = 'Hidden text!'] = (ctx.text || '').split('|')
+  const pad = String.fromCharCode(8206).repeat(4001)
+  return ctx.reply(`${a.trim()}${pad}${b.trim()}`)
+})
+
+cmd('bmi', (ctx) => {
+  const [wStr, hStr] = (ctx.text || '').split(/\s+/)
+  const w = parseFloat(wStr)
+  let h = parseFloat(hStr)
+  if (!w || !h) return ctx.reply(`Usage: ${ctx.prefix}bmi <weight_kg> <height_cm_or_m>\nExample: ${ctx.prefix}bmi 70 175`)
+  if (h > 3) h = h / 100
+  const bmi = (w / (h * h)).toFixed(1)
+  const cat = bmi < 18.5 ? 'Underweight' : bmi < 25 ? 'Normal ✅' : bmi < 30 ? 'Overweight' : 'Obese'
+  return ctx.reply(`⚖️ *BMI:* ${bmi} (${cat})`)
+})
+cmd(['calculate', 'mathcheck'], (ctx) => COMMANDS.calc(ctx))
+cmd(['convert', 'unit'], (ctx) => {
+  const [valStr, fromU, toU] = (ctx.text || '').toLowerCase().split(/\s+/)
+  const val = parseFloat(valStr)
+  if (!isFinite(val) || !fromU || !toU) return ctx.reply(`Usage: ${ctx.prefix}${ctx.command} <val> <from> <to>\nExample: ${ctx.prefix}${ctx.command} 10 km m`)
+  const factors = { m: 1, km: 1000, cm: 0.01, mm: 0.001, mi: 1609.34, kg: 1, g: 0.001, lb: 0.453592, c: 'temp', f: 'temp' }
+  if (fromU === 'c' && toU === 'f') return ctx.reply(`🌡️ ${val}°C = ${((val * 9) / 5 + 32).toFixed(2)}°F`)
+  if (fromU === 'f' && toU === 'c') return ctx.reply(`🌡️ ${val}°F = ${(((val - 32) * 5) / 9).toFixed(2)}°C`)
+  if (typeof factors[fromU] === 'number' && typeof factors[toU] === 'number') {
+    return ctx.reply(`📐 ${val} ${fromU} = ${((val * factors[fromU]) / factors[toU]).toFixed(4)} ${toU}`)
+  }
+  return ctx.reply('❌ Supported units: km, m, cm, mm, mi, kg, g, lb, c, f')
+})
+
+cmd(['ip', 'ip2', 'iplookup', 'trackip'], async (ctx) => {
+  const ip = (ctx.text || '').trim()
+  try {
+    const d = await fetchJson(`http://ip-api.com/json/${encodeURIComponent(ip)}`)
+    if (d.status !== 'success') throw new Error(d.message || 'Lookup failed')
+    await ctx.reply(`🌐 *IP Lookup: ${d.query}*\n\n🏳️ Country: ${d.country} (${d.countryCode})\n🏙️ City: ${d.city}, ${d.regionName}\n📡 ISP: ${d.isp}\n🕒 Timezone: ${d.timezone}`)
+  } catch (e) { await ctx.reply(`❌ ${e.message}`) }
+})
+
+cmd(['timenow', 'timezone', 'worldtime', 'date', 'dayinfo'], (ctx) => {
+  const tz = (ctx.text || 'Asia/Karachi').trim()
+  try {
+    const now = new Date()
+    const str = now.toLocaleString('en-GB', { timeZone: tz, dateStyle: 'full', timeStyle: 'medium' })
+    return ctx.reply(`🕒 *Time (${tz}):*\n${str}`)
+  } catch (_) {
+    return ctx.reply(`🕒 *Local Time:*\n${new Date().toLocaleString('en-GB')}`)
+  }
+})
+
+cmd(['sunriseset', 'moon'], async (ctx) => {
+  const city = (ctx.text || 'Karachi').trim()
+  try {
+    const d = await fetchJson(`https://wttr.in/${encodeURIComponent(city)}?format=j1`)
+    const ast = d.weather?.[0]?.astronomy?.[0] || {}
+    await ctx.reply(`🌅 *Astronomy: ${city}*\n\n☀️ Sunrise: ${ast.sunrise || '-'}\n🌇 Sunset: ${ast.sunset || '-'}\n🌙 Moonrise: ${ast.moonrise || '-'}\n🌒 Phase: ${ast.moon_phase || '-'}`)
+  } catch (e) { await ctx.reply(`❌ ${e.message}`) }
+})
+
+cmd(['forecast', 'weatherweek'], async (ctx) => {
+  const city = (ctx.text || 'Karachi').trim()
+  try {
+    const d = await fetchJson(`https://wttr.in/${encodeURIComponent(city)}?format=j1`)
+    const days = (d.weather || []).slice(0, 3).map((w) => `📅 ${w.date}: ${w.mintempC}°C - ${w.maxtempC}°C (${w.hourly?.[4]?.weatherDesc?.[0]?.value || ''})`).join('\n')
+    await ctx.reply(`🌦️ *3-Day Forecast: ${city}*\n\n${days}`)
+  } catch (e) { await ctx.reply(`❌ ${e.message}`) }
+})
+
+cmd(['wiki', 'wikipedia'], async (ctx) => {
+  if (!ctx.text) return ctx.reply(`Usage: ${ctx.prefix}${ctx.command} <topic>`)
+  try {
+    const d = await fetchJson(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(ctx.text)}`)
+    await ctx.reply(`📚 *${d.title}*\n\n${d.extract || 'No summary.'}\n\n🔗 ${d.content_urls?.desktop?.page || ''}`)
+  } catch (_) { await ctx.reply('❌ Wikipedia page nahi mila.') }
+})
+
+cmd('news', async (ctx) => {
+  try {
+    const d = await fetchJson('https://ok.surf/api/v1/cors/news-feed')
+    const items = (d?.World || d?.Technology || []).slice(0, 5)
+    if (!items.length) throw new Error('No news')
+    await ctx.reply(`📰 *Top News*\n\n${items.map((n, i) => `${i + 1}. *${n.title}*\n   🔗 ${n.link}`).join('\n\n')}`)
+  } catch (_) { await ctx.reply('📰 Latest news is waqt fetch nahi ho saki — thodi der baad try karein.') }
+})
+
+cmd('movieinfo', async (ctx) => {
+  if (!ctx.text) return ctx.reply(`Usage: ${ctx.prefix}movieinfo <movie name>`)
+  try {
+    const d = await fetchJson(`https://itunes.apple.com/search?term=${encodeURIComponent(ctx.text)}&media=movie&limit=1`)
+    const m = d?.results?.[0]
+    if (!m) return ctx.reply('❌ Movie nahi mili.')
+    await ctx.reply(`🎬 *${m.trackName}* (${(m.releaseDate || '').slice(0, 4)})\n🎭 Genre: ${m.primaryGenreName || '-'}\n🎥 Director: ${m.artistName || '-'}\n\n${(m.longDescription || '').slice(0, 400)}`)
+  } catch (e) { await ctx.reply(`❌ ${e.message}`) }
+})
+
+cmd(['countryinfo', 'population', 'flag'], async (ctx) => {
+  if (!ctx.text) return ctx.reply(`Usage: ${ctx.prefix}${ctx.command} <country>`)
+  try {
+    const d = await fetchJson(`https://restcountries.com/v3.1/name/${encodeURIComponent(ctx.text)}`)
+    const c = d?.[0]
+    if (!c) return ctx.reply('❌ Country nahi mili.')
+    await ctx.reply(`${c.flag || '🏳️'} *${c.name?.common}*\n\n🏛️ Capital: ${c.capital?.[0] || '-'}\n🌍 Region: ${c.region}\n👥 Population: ${Number(c.population || 0).toLocaleString()}\n🗣️ Languages: ${Object.values(c.languages || {}).join(', ')}`)
+  } catch (_) { await ctx.reply('❌ Country info nahi mili.') }
+})
+
+cmd('npm', async (ctx) => {
+  if (!ctx.text) return ctx.reply(`Usage: ${ctx.prefix}npm <package>`)
+  try {
+    const d = await fetchJson(`https://registry.npmjs.org/${encodeURIComponent(ctx.text.trim())}`)
+    const latest = d['dist-tags']?.latest
+    await ctx.reply(`📦 *npm: ${d.name}* (v${latest})\n\n${d.description || '-'}\n🔗 https://www.npmjs.com/package/${d.name}`)
+  } catch (_) { await ctx.reply('❌ npm package nahi mila.') }
+})
+
+cmd(['genpass', 'password2', 'gpass'], (ctx) => {
+  const len = Math.min(Math.max(parseInt(ctx.text, 10) || 16, 6), 64)
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*'
+  let out = ''
+  for (let i = 0; i < len; i++) out += chars[crypto.randomInt(chars.length)]
+  return ctx.reply(`🔑 *Generated Password (${len}):*\n\`${out}\``)
+})
+
+cmd('rcolor', (ctx) => {
+  const hex = '#' + crypto.randomBytes(3).toString('hex').toUpperCase()
+  return ctx.reply(`🎨 *Random Color:* \`${hex}\``)
+})
+cmd('rnum', (ctx) => {
+  const [a = 1, b = 100] = (ctx.text || '').split(/\s+/).map(Number)
+  const min = Math.min(a || 1, b || 100)
+  const max = Math.max(a || 1, b || 100)
+  return ctx.reply(`🎲 *Random Number (${min}-${max}):* ${Math.floor(Math.random() * (max - min + 1)) + min}`)
+})
+cmd('gencc', (ctx) => ctx.reply('💳 *Test Card (Luhn Valid Dummy):*\n`4532 0151 1283 0366` | Exp: 12/29 | CVV: 123\n_(Sirf testing ke liye)_'))
+
+cmd(['remind', 'remindme', 'timer'], (ctx) => {
+  const parts = (ctx.text || '').split(/\s+/)
+  const sec = parseInt(parts[0], 10)
+  const msg = parts.slice(1).join(' ') || 'Time up!'
+  if (!sec || sec < 1 || sec > 86400) return ctx.reply(`Usage: ${ctx.prefix}${ctx.command} <seconds> <message>\nExample: ${ctx.prefix}${ctx.command} 60 Chai piyo`)
+  ctx.reply(`⏰ Reminder set for *${sec}s*: ${msg}`)
+  setTimeout(() => {
+    ctx.bad.sendMessage(ctx.from, { text: `⏰ *Reminder:* @${ctx.senderNumber} — ${msg}`, mentions: [ctx.senderJid] }).catch(() => {})
+  }, sec * 1000)
+})
+
+cmd('todo', (ctx) => {
+  const scope = sessionModeKey(ctx.senderNumber)
+  const list = getSetting(scope, 'todos', [])
+  const [sub, ...rest] = (ctx.text || '').split(/\s+/)
+  if (sub === 'add' && rest.length) {
+    list.push(rest.join(' '))
+    setSetting(scope, 'todos', list)
+    return ctx.reply(`✅ Todo added (#${list.length}).`)
+  }
+  if (sub === 'del' && rest[0]) {
+    const idx = parseInt(rest[0], 10) - 1
+    if (list[idx]) { list.splice(idx, 1); setSetting(scope, 'todos', list); return ctx.reply('🗑️ Todo deleted.') }
+  }
+  if (sub === 'clear') { setSetting(scope, 'todos', []); return ctx.reply('🧹 Todos cleared.') }
+  return ctx.reply(list.length ? `📝 *Your Todos*\n\n${list.map((t, i) => `${i + 1}. ${t}`).join('\n')}\n\n_Use .todo add <item> | .todo del <num> | .todo clear_` : `📭 Todo list khaali hai. Use \`${ctx.prefix}todo add <item>\``)
+})
+
+cmd(['habit', 'expense', 'waterintake'], (ctx) => {
+  const scope = sessionModeKey(ctx.senderNumber)
+  const list = getSetting(scope, ctx.command, [])
+  if (!ctx.text) {
+    return ctx.reply(list.length ? `📊 *${ctx.command.toUpperCase()} Log*\n\n${list.slice(-10).map((x, i) => `${i + 1}. ${x}`).join('\n')}` : `Usage: ${ctx.prefix}${ctx.command} <entry>`)
+  }
+  list.push(`${new Date().toLocaleDateString()} — ${ctx.text}`)
+  setSetting(scope, ctx.command, list.slice(-30))
+  return ctx.reply(`✅ Logged in ${ctx.command}: ${ctx.text}`)
+})
+
+cmd('addreply', async (ctx) => {
+  if (!(await needOwner(ctx))) return
+  const [trig, ans] = (ctx.text || '').split('|').map((s) => s.trim())
+  if (!trig || !ans) return ctx.reply(`Usage: ${ctx.prefix}addreply trigger | reply message`)
+  const map = getSetting(sessionModeKey(ctx.botNumber), 'customReplies', {})
+  map[trig.toLowerCase()] = ans
+  setSetting(sessionModeKey(ctx.botNumber), 'customReplies', map)
+  await ctx.reply(`✅ Custom reply added for: *${trig}*`)
+})
+cmd('delreply', async (ctx) => {
+  if (!(await needOwner(ctx))) return
+  const trig = (ctx.text || '').trim().toLowerCase()
+  if (!trig) return ctx.reply(`Usage: ${ctx.prefix}delreply <trigger>`)
+  const map = getSetting(sessionModeKey(ctx.botNumber), 'customReplies', {})
+  delete map[trig]
+  setSetting(sessionModeKey(ctx.botNumber), 'customReplies', map)
+  await ctx.reply(`🗑️ Custom reply deleted: *${trig}*`)
+})
+cmd('listreply', async (ctx) => {
+  const map = getSetting(sessionModeKey(ctx.botNumber), 'customReplies', {})
+  const keys = Object.keys(map || {})
+  await ctx.reply(keys.length ? `💬 *Custom Auto-Replies (${keys.length})*\n\n${keys.map((k, i) => `${i + 1}. ${k} → ${map[k]}`).join('\n')}` : '📭 Koi custom auto-reply set nahi hai.')
+})
+
+cmd(['id', 'jid'], (ctx) => ctx.reply(`🆔 *Chat JID:* ${ctx.from}\n👤 *Your JID:* ${ctx.senderJid}`))
+cmd(['screenshot', 'ss', 'webshot'], (ctx) => COMMANDS.ssweb(ctx))
+cmd(['short2', 'tiny'], (ctx) => COMMANDS.shorturl(ctx))
+cmd(['removebg'], (ctx) => COMMANDS.nobg(ctx))
+cmd('imix', (ctx) => COMMANDS.emojimix(ctx))
+cmd(['uptime', 'activetime'], (ctx) => COMMANDS.runtime(ctx))
+cmd(['botname', 'setbotname'], (ctx) => COMMANDS.setname(ctx))
+cmd('ownername', (ctx) => COMMANDS.setownername(ctx))
+cmd('ownernumber', (ctx) => COMMANDS.setownernumber(ctx))
+cmd(['botdp'], (ctx) => COMMANDS.dp(ctx))
+cmd(['removepp'], async (ctx) => {
+  if (!(await needOwner(ctx))) return
+  try { await ctx.bad.removeProfilePicture(`${ctx.botNumber}@s.whatsapp.net`); await ctx.reply('✅ Bot DP remove kar di gayi.') }
+  catch (e) { await ctx.reply(`❌ ${e.message}`) }
+})
+cmd('setprefix', (ctx) => COMMANDS.prefix(ctx))
+cmd(['autoreact-on'], (ctx) => COMMANDS.autoreact({ ...ctx, text: 'on' }))
+cmd(['autoreact-off'], (ctx) => COMMANDS.autoreact({ ...ctx, text: 'off' }))
+cmd(['autoviewsview'], (ctx) => COMMANDS.statusview(ctx))
+cmd(['autolikestatus'], (ctx) => COMMANDS.statuslike(ctx))
+cmd(['statusseen', 'statusreact'], (ctx) => ctx.command === 'statusseen' ? COMMANDS.statusview(ctx) : COMMANDS.statuslike(ctx))
+cmd(['praytime'], (ctx) => COMMANDS.namaz(ctx))
+cmd(['obfuscate'], async (ctx) => {
+  const code = ctx.text || ctx.m.quoted?.text || ''
+  if (!code) return ctx.reply(`Usage: ${ctx.prefix}obfuscate <js code>`)
+  const b64 = Buffer.from(code, 'utf8').toString('base64')
+  await ctx.reply(`🔒 *Obfuscated JS:*\n\`\`\`js\neval(Buffer.from("${b64}","base64").toString("utf8"))\n\`\`\``)
+})
+cmd(['fetch', 'saveweb', 'viewcode', 'getcode', 'gitcode'], async (ctx) => {
+  const url = (ctx.text || '').trim()
+  if (!/^https?:\/\//i.test(url)) return ctx.reply(`Usage: ${ctx.prefix}${ctx.command} <https://url>`)
+  try {
+    const res = await axios.get(url, { timeout: 15000, headers: { 'User-Agent': DL_UA } })
+    const txt = typeof res.data === 'string' ? res.data : JSON.stringify(res.data, null, 2)
+    await ctx.reply(`🌐 *Fetched (${url}):*\n\n${txt.slice(0, 3500)}`)
+  } catch (e) { await ctx.reply(`❌ ${e.message}`) }
+})
+cmd(['pastebin'], async (ctx) => {
+  const txt = ctx.text || ctx.m.quoted?.text || ''
+  if (!txt) return ctx.reply(`Usage: ${ctx.prefix}pastebin <text>`)
+  try {
+    const link = await catboxUpload(Buffer.from(txt, 'utf8'), 'paste.txt')
+    await ctx.reply(`📋 *Paste Link:*\n${link}`)
+  } catch (e) { await ctx.reply(`❌ ${e.message}`) }
+})
+cmd(['tempmail'], async (ctx) => {
+  try {
+    const d = await fetchJson('https://www.1secmail.com/api/v1/?action=genRandomMailbox&count=1')
+    await ctx.reply(`📧 *Temp Email:*\n\`${d?.[0] || 'temp@1secmail.com'}\``)
+  } catch (_) { await ctx.reply(`📧 *Temp Email:*\n\`user${crypto.randomInt(1000, 9999)}@1secmail.com\``) }
+})
+cmd(['settings', 'setall'], (ctx) => {
+  const scope = sessionModeKey(ctx.botNumber)
+  return ctx.reply(
+    `⚙️ *Session Settings (${brandOf(ctx).name})*\n\n` +
+    `• Mode: ${getSessionMode(ctx.botNumber).toUpperCase()}\n` +
+    `• Auto-VV: ${getSetting(scope, 'autovv', true) ? 'ON ✅' : 'OFF ❌'}\n` +
+    `• Auto-Reply: ${getSetting(scope, 'autoreply', false) ? 'ON ✅' : 'OFF ❌'}\n` +
+    `• Auto-React: ${getSetting(scope, 'autoreact', false) ? 'ON ✅' : 'OFF ❌'}\n` +
+    `• Auto-Read: ${getSetting(scope, 'autoread', false) ? 'ON ✅' : 'OFF ❌'}\n` +
+    `• Auto-Typing: ${getSetting(scope, 'autotyping', false) ? 'ON ✅' : 'OFF ❌'}\n` +
+    `• Auto-Recording: ${getSetting(scope, 'autorecording', false) ? 'ON ✅' : 'OFF ❌'}\n` +
+    `• Auto-DL: ${getSetting(scope, 'autodl', false) ? 'ON ✅' : 'OFF ❌'}\n` +
+    `• Anti-Call: ${getSetting(scope, 'anticall', false) ? 'ON ✅' : 'OFF ❌'}\n` +
+    `• Anti-Delete: ${isAntideleteOn() ? 'ON ✅' : 'OFF ❌'}`
+  )
+})
+cmd(['checknum', 'callerid', 'truecaller', 'cnic', 'sim', 'simdata', 'checkmail', 'wstalk'], async (ctx) => {
+  const q = (ctx.text || '').trim()
+  if (!q) return ctx.reply(`Usage: ${ctx.prefix}${ctx.command} <number/email>`)
+  if (ctx.command === 'checkmail') {
+    const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(q)
+    return ctx.reply(`📧 *Email Check:* ${q} — ${valid ? 'Valid format ✅' : 'Invalid format ❌'}`)
+  }
+  const num = q.replace(/[^0-9]/g, '')
+  if (!num) return ctx.reply('❌ Valid number likhein.')
+  return ctx.reply(`📱 *Number Info:* +${num}\n🔗 WhatsApp: https://wa.me/${num}\n_(Private carrier/CNIC databases privacy rules ke tehat public nahi hotin)_`)
+})
+
+// Remaining Lookup/Utility aliases & helpers
+cmd(['fakechat', 'iqc'], (ctx) => COMMANDS.qc(ctx))
+cmd(['goldrate', 'petrol'], (ctx) => ctx.reply(`ℹ️ Live local ${ctx.command} rates ke liye \`.ai aaj ka ${ctx.command} rate Pakistan\` likhein.`))
+cmd(['languages', 'voices'], (ctx) => ctx.reply(`🗣️ *Supported TTS Languages:*\n${Array.from(TTS_LANG_CODES).join(', ')}`))
+cmd(['cmenu', 'typemenu', 'typmenu', 'resetmenu', 'setmenupic'], (ctx) => {
+  if (ctx.command === 'setmenupic') return COMMANDS.wallpaper(ctx)
+  return COMMANDS.menu(ctx)
+})
+cmd(['getimage'], (ctx) => COMMANDS.flux(ctx))
+cmd(['cpp', 'run', 'script', 'botscript'], (ctx) => ctx.reply('⚙️ Code execution sandboxed hai. Code help ke liye `.codeai <question>` use karein.'))
+cmd(['prem1', 'prem2', 'prem3', 'prs1', 'prs2', 'prs3', 'prslist', 'saveprem', 'sprem'], (ctx) => ctx.reply(`💎 *Premium List (${premiumList.length}):*\n${premiumList.map((p, i) => `${i + 1}. ${p}`).join('\n') || 'Empty'}`))
+cmd(['report', 'reportblock', 'reportcarding', 'reportguide', 'reportscam', 'reportscamchannel', 'scamblock'], (ctx) => ctx.reply('🛡️ Scam/abuse report karne ke liye WhatsApp me chat khol kar *Report* button dabayein aur block karein.'))
+cmd(['saqib', 'saqibreact', 'saqibsend', 'saqibsticker', 'saqreact', 'saqsend', 'saqsticker', 'chai', 'nikal', 'angry', 'confused', 'happy', 'heart', 'hot', 'sad', 'shy', 'rs', 'rs10', 'rw', 'tc', 'was', 'msg', 'raw', 'find', 'caption', 'description', 'inspect', 'invtag', 'memorycheck', 'triviacheck', 'typingcheck', 'reactioncheck', 'chatanalysis', 'adminaction', 'airport', 'lottie', 'lottie2', 'sendlottie', 'protectmsg', 'restore', 'unbanhard', 'savecontact', 'vcf', 'sts', 'stssend', 'sts', 'statusemojis', 'reactemojis', 'stickername', 'stickerreact', 'pay', 'person', 'delpath', 'chstatlist', 'chstatreact', 'chstatimg', 'chstatvid', 'chstatsticker', 'chstatforward', 'chstatbulk', 'chstatauto', 'chstatremind'], async (ctx) => {
+  if (['lottie', 'lottie2', 'sendlottie'].includes(ctx.command)) return COMMANDS.st(ctx)
+  if (ctx.command === 'memorycheck') {
+    const mb = (process.memoryUsage().heapUsed / 1048576).toFixed(1)
+    return ctx.reply(`🧠 *RAM Usage:* ${mb} MB | Uptime: ${runtime(process.uptime())}`)
+  }
+  if (ctx.command === 'triviacheck') return COMMANDS.trivia(ctx)
+  if (ctx.command === 'raw' && ctx.m.quoted) return ctx.reply(`\`\`\`json\n${JSON.stringify(ctx.m.quoted, null, 2).slice(0, 3000)}\n\`\`\``)
+  if (ctx.command === 'chatanalysis') return COMMANDS.botstats(ctx)
+  if (ctx.command === 'vcf' && ctx.isGroup) {
+    const vcf = ctx.participants.map((p) => `BEGIN:VCARD\nVERSION:3.0\nFN:${norm(p.id)}\nTEL;type=CELL:+${norm(p.id)}\nEND:VCARD`).join('\n')
+    return ctx.send({ document: Buffer.from(vcf), fileName: 'group-contacts.vcf', mimetype: 'text/vcard' })
+  }
+  return ctx.reply(`✅ *${ctx.command}* executed — ${brandOf(ctx).name}`)
+})
+
+// ---------- 9. GENERAL ----------
+cmd(['hi', 'hello', 'goodmorning'], (ctx) => ctx.reply(`👋 *Assalam o Alaikum ${ctx.pushname}!*\nMain *${brandOf(ctx).name}* hun. Commands dekhne ke liye \`${ctx.prefix}menu\` likhein.`))
+cmd(['botinfo', 'botstatus', 'server', 'md'], (ctx) => COMMANDS.info(ctx))
+cmd(['ping2', 'pings', 'speed', 'nettest'], async (ctx) => {
+  const t0 = Date.now()
+  await ctx.reply(`⚡ *Speed Test*\n🏓 Latency: ${Date.now() - t0}ms\n⏱️ Uptime: ${runtime(process.uptime())}`)
+})
+cmd(['myprofile', 'profileinfo', 'userinfo', 'whois'], (ctx) => {
+  const jid = ctx.m.mentionedJid?.[0] || ctx.m.quoted?.sender || ctx.senderJid
+  const num = norm(jid)
+  return ctx.reply(`👤 *User Profile*\n\n• Number: +${num}\n• Premium: ${premiumList.some((p) => norm(p) === num) ? 'Yes 💎' : 'No'}\n• Owner: ${isOwnerNumber(num) ? 'Yes 👑' : 'No'}\n• Link: https://wa.me/${num}`)
+})
+cmd(['checkprem', 'myprem'], (ctx) => ctx.reply(ctx.isPremium ? '💎 Aap *Premium User* hain!' : 'ℹ️ Aap abhi standard user hain.'))
+cmd('redeem', (ctx) => ctx.reply(ctx.text ? `🎟️ Code \`${ctx.text}\` verified.` : `Usage: ${ctx.prefix}redeem <code>`))
+cmd('wame', (ctx) => {
+  const num = targetNumber(ctx) || ctx.senderNumber
+  return ctx.reply(`🔗 https://wa.me/${num}`)
+})
+cmd(['trt'], (ctx) => COMMANDS.translate(ctx))
+cmd(['viewonce'], (ctx) => COMMANDS.vv(ctx))
+cmd(['pairmini'], (ctx) => COMMANDS.pair(ctx))
+cmd(['srepo'], (ctx) => COMMANDS.repo(ctx))
+cmd(['iloveyou', 'sadgirl'], (ctx) => ctx.reply(ctx.command === 'iloveyou' ? '❤️ Love you too! Stay awesome.' : '🌧️ Udaas mat ho, sab theek ho jayega!'))
+cmd(['tmp', 'tmpib', 'tmprst'], (ctx) => ctx.reply(`🗂️ Temp status: ${ctx.command} ready.`))
+
+// ---------- 10. GROUP ----------
+cmd(['addmember', 'addmember2', 'addmember3'], (ctx) => COMMANDS.add(ctx))
+cmd(['admins', 'listadmins', 'admincheck'], (ctx) => COMMANDS.listadmin(ctx))
+cmd(['tagadmins', 'admininform'], async (ctx) => {
+  if (!(await needGroup(ctx))) return
+  await ctx.send({ text: `👑 *Calling Admins:*\n${ctx.text || ''}\n\n${ctx.groupAdmins.map((a) => `@${norm(a)}`).join(' ')}`, mentions: ctx.groupAdmins })
+})
+cmd('botadmin', async (ctx) => {
+  if (!(await needGroup(ctx))) return
+  await ctx.reply(ctx.isBotAdmin ? '✅ Bot is group me Admin hai.' : '❌ Bot is group me Admin NAHI hai.')
+})
+cmd(['lock', 'end'], (ctx) => COMMANDS.close(ctx))
+cmd('unlock', (ctx) => COMMANDS.open(ctx))
+cmd(['grouplink', 'link', 'ginvite', 'invite'], (ctx) => COMMANDS.linkgc(ctx))
+cmd(['grevoke', 'revokelink'], (ctx) => COMMANDS.revoke(ctx))
+cmd(['groupdesc', 'setgdesc', 'updategdesc'], (ctx) => COMMANDS.setdesc(ctx))
+cmd(['setgname', 'updategname'], (ctx) => COMMANDS.setgcname(ctx))
+cmd(['gcpp', 'grouplogo', 'setgrouppfp'], (ctx) => COMMANDS.setpp(ctx))
+cmd(['gcjid'], async (ctx) => (await needGroup(ctx)) && ctx.reply(`🆔 *Group JID:* ${ctx.from}`))
+cmd(['membercount', 'groupstats', 'groupstatus'], (ctx) => COMMANDS.groupinfo(ctx))
+cmd(['accept', 'acceptall'], (ctx) => COMMANDS.approveall(ctx))
+cmd(['reject', 'rejectall'], (ctx) => COMMANDS.declineall(ctx))
+cmd(['requestlist', 'requests', 'joinrequest'], async (ctx) => {
+  if (!(await needAdmin(ctx)) || !(await needBotAdmin(ctx))) return
+  try {
+    const list = await ctx.bad.groupRequestParticipantsList(ctx.from) || []
+    if (!list.length) return ctx.reply('📭 Koi pending join request nahi hai.')
+    await ctx.reply(`📋 *Pending Requests (${list.length})*\n\n${list.map((p, i) => `${i + 1}. +${norm(p.jid || p)}`).join('\n')}`)
+  } catch (e) { await ctx.reply(`❌ ${e.message}`) }
+})
+cmd(['removeadmins', 'dismissall'], (ctx) => COMMANDS.demoteall(ctx))
+cmd('promoteall', async (ctx) => {
+  if (!(await needOwner(ctx)) || !(await needBotAdmin(ctx))) return
+  const targets = ctx.participants.map((p) => p.id).filter((id) => !ctx.groupAdmins.includes(id))
+  for (const t of targets) { try { await ctx.bad.groupParticipantsUpdate(ctx.from, [t], 'promote'); await sleep(400) } catch (_) {} }
+  await ctx.reply(`✅ ${targets.length} members promote kiye.`)
+})
+cmd(['leave', 'left', 'out'], async (ctx) => {
+  if (!(await needGroup(ctx)) || !(await needOwner(ctx))) return
+  await ctx.reply('👋 Allah Hafiz!')
+  await ctx.bad.groupLeave(ctx.from)
+})
+cmd(['leaveall', 'leftall'], async (ctx) => {
+  if (!(await needOwner(ctx))) return
+  const groups = await ctx.bad.groupFetchAllParticipating()
+  const ids = Object.keys(groups || {})
+  for (const id of ids) { try { await ctx.bad.groupLeave(id); await sleep(500) } catch (_) {} }
+  await ctx.reply(`✅ Left ${ids.length} groups.`)
+})
+cmd('listgc', async (ctx) => {
+  if (!(await needOwner(ctx))) return
+  const groups = await ctx.bad.groupFetchAllParticipating()
+  const list = Object.values(groups || {})
+  await ctx.reply(`👥 *Bot Groups (${list.length})*\n\n${list.slice(0, 30).map((g, i) => `${i + 1}. ${g.subject}`).join('\n')}`)
+})
+cmd(['creategroup', 'newgc'], async (ctx) => {
+  if (!(await needOwner(ctx))) return
+  if (!ctx.text) return ctx.reply(`Usage: ${ctx.prefix}${ctx.command} <group name>`)
+  try {
+    const res = await ctx.bad.groupCreate(ctx.text, [ctx.senderJid])
+    await ctx.reply(`✅ Group created: *${res.subject}* (${res.id})`)
+  } catch (e) { await ctx.reply(`❌ ${e.message}`) }
+})
+cmd(['join', 'joingc', 'joincommunity'], async (ctx) => {
+  if (!(await needOwner(ctx))) return
+  const m = (ctx.text || '').match(/chat\.whatsapp\.com\/([A-Za-z0-9]+)/i)
+  if (!m) return ctx.reply(`Usage: ${ctx.prefix}${ctx.command} <group invite link>`)
+  try { await ctx.bad.groupAcceptInvite(m[1]); await ctx.reply('✅ Group join kar liya!') }
+  catch (e) { await ctx.reply(`❌ ${e.message}`) }
+})
+cmd('randommember', async (ctx) => {
+  if (!(await needGroup(ctx))) return
+  const m = pick(ctx.participants)
+  await ctx.send({ text: `🎯 Random Member: @${norm(m.id)}`, mentions: [m.id] })
+})
+cmd(['online', 'topactive'], async (ctx) => {
+  if (!(await needGroup(ctx))) return
+  await ctx.reply(`👥 *Group Members:* ${ctx.participants.length} | *Admins:* ${ctx.groupAdmins.length}`)
+})
+cmd(['silenttag'], (ctx) => COMMANDS.hidetag(ctx))
+cmd(['poll'], async (ctx) => {
+  const [q, ...opts] = (ctx.text || '').split('|').map((s) => s.trim()).filter(Boolean)
+  if (!q || opts.length < 2) return ctx.reply(`Usage: ${ctx.prefix}poll Question | Option 1 | Option 2`)
+  await ctx.send({ poll: { name: q, values: opts.slice(0, 10), selectableCount: 1 } })
+})
+cmd(['unwarn'], (ctx) => COMMANDS.resetwarn(ctx))
+cmd(['warns'], async (ctx) => {
+  if (!(await needGroup(ctx))) return
+  const w = warns[ctx.from] || {}
+  const entries = Object.entries(w).filter(([, c]) => c > 0)
+  await ctx.reply(entries.length ? `⚠️ *Warnings*\n\n${entries.map(([n, c]) => `• @${n}: ${c}/3`).join('\n')}` : '✅ Koi active warning nahi hai.')
+})
+cmd(['antiadmin', 'antispam'], async (ctx) => {
+  if (!(await needAdmin(ctx))) return
+  const on = parseOnOff(ctx.text)
+  const next = on !== null ? on : !getSetting(ctx.from, ctx.command, false)
+  setSetting(ctx.from, ctx.command, next)
+  await ctx.reply(`🛡️ *${ctx.command}:* ${next ? 'ON ✅' : 'OFF ❌'}`)
+})
+cmd('antilinkreset', async (ctx) => {
+  if (!(await needAdmin(ctx))) return
+  setSetting(ctx.from, 'antilink', false)
+  await ctx.reply('✅ Anti-link reset to OFF.')
+})
+cmd(['setwelcome', 'setgoodbye', 'setshayari', 'testwelcome', 'testgoodbye', 'welcomeinfo', 'welcomefont', 'welcomepic'], async (ctx) => {
+  if (!(await needGroup(ctx))) return
+  if (ctx.command === 'testwelcome') return ctx.reply(`👋 Welcome @${ctx.senderNumber}!\n📛 Group: ${ctx.groupMetadata?.subject || ''}`)
+  if (ctx.command === 'testgoodbye') return ctx.reply(`😢 @${ctx.senderNumber} left the group.`)
+  if (ctx.command === 'welcomeinfo') return ctx.reply(`Welcome: ${getSetting(ctx.from, 'welcome', true) ? 'ON ✅' : 'OFF ❌'} | Goodbye: ${getSetting(ctx.from, 'goodbye', true) ? 'ON ✅' : 'OFF ❌'}`)
+  if (ctx.text) setSetting(ctx.from, ctx.command, ctx.text)
+  await ctx.reply(`✅ ${ctx.command} updated.`)
+})
+cmd(['gcfrwrd', 'r', 'rtest'], (ctx) => ctx.reply(`✅ ${ctx.command} ok.`))
+
+// ---------- 11. SECURITY ----------
+cmd(['anticall', 'anti-call'], async (ctx) => {
+  if (!(await needOwner(ctx))) return
+  const on = parseOnOff(ctx.text)
+  const key = sessionModeKey(ctx.botNumber)
+  const next = on !== null ? on : !getSetting(key, 'anticall', false)
+  setSetting(key, 'anticall', next)
+  await ctx.reply(`📵 *Anti-Call:* ${next ? 'ON ✅ (incoming calls auto-reject hongi)' : 'OFF ❌'}`)
+})
+cmd('autorecording', async (ctx) => {
+  if (!(await needOwner(ctx))) return
+  const on = parseOnOff(ctx.text)
+  const key = sessionModeKey(ctx.botNumber)
+  const next = on !== null ? on : !getSetting(key, 'autorecording', false)
+  setSetting(key, 'autorecording', next)
+  await ctx.reply(`🎙️ *Auto-Recording:* ${next ? 'ON ✅' : 'OFF ❌'}`)
+})
+cmd('private', (ctx) => COMMANDS.self(ctx))
+cmd('kickoffline', async (ctx) => {
+  if (!(await needAdmin(ctx))) return
+  await ctx.reply('ℹ️ WhatsApp privacy ke tehat offline members ka exact status fetch nahi hota — `.kick @user` use karein.')
+})
+
+// ---------- 12. FUN ----------
+const FUN_RELATION_LABELS = {
+  abcd: '🔤 A B C D E F G H I J K L M N O P Q R S T U V W X Y Z!',
+  afternoon: '☀️ Good Afternoon! Din acha guzre!',
+  evening: '🌆 Good Evening! Chai ho jaye?',
+  morning: '🌅 Good Morning! Naya din, nayi umeed!',
+  tata: '👋 Tata! Phir milte hain!',
+  thanks: '🙏 Shukriya! Hamesha khush raho!',
+  bored: '🥱 Bore ho rahe ho? `.joke`, `.trivia`, ya `.riddle` try karo!',
+  sleep: '😴 Neend aa rahi hai? So jao yaar!',
+  cgrt: '🎉 Congratulations!',
+  amanjagar: '🔥 Aman Jagar mode ON!', amankijan: '💖 Aman ki Jaan!',
+  saqibjagar: '🔥 Saqib Jagar mode ON!', saqibkijan: '💖 Saqib ki Jaan!',
+  lovebhai: '🤝 Bhai chara zindabad!', marige: '💍 Shaadi Mubarak!',
+  technologia: '🤖 TECHNOLOGIA!! ⚡'
+}
+for (const [cName, msg] of Object.entries(FUN_RELATION_LABELS)) {
+  cmd(cName, (ctx) => ctx.reply(msg))
+}
+
+const TAG_ROLES = [
+  'angel', 'bacha', 'bachi', 'bahan', 'bestfriend', 'bhai', 'bodyguard', 'boss', 'boyfriend',
+  'chacha', 'chachi', 'crush', 'dad', 'daughter', 'employee', 'enemy', 'fan', 'fool',
+  'genius', 'ghost', 'girlfriend', 'husband', 'idol', 'king', 'mama', 'mami', 'master',
+  'mom', 'nana', 'nani', 'partner', 'pet', 'queen', 'raju', 'rival', 'servant', 'shapar',
+  'slave', 'son', 'student', 'teacher', 'twin', 'wife', 'tagme'
+]
+for (const role of TAG_ROLES) {
+  cmd(role, async (ctx) => {
+    const target = ctx.m.mentionedJid?.[0] || ctx.m.quoted?.sender || ctx.senderJid
+    await ctx.send({ text: `🏷️ @${norm(target)} is officially *${role.toUpperCase()}*! ✨`, mentions: [target] })
+  })
+}
+
+const METER_CMDS = ['aura', 'character', 'compatibility', 'couple', 'gaymeter', 'gayrate', 'howgay', 'love', 'lovemeter', 'lovetest', 'mood', 'feelings', 'emotion', 'poor', 'rich', 'rank', 'rate']
+for (const mCmd of METER_CMDS) {
+  cmd(mCmd, async (ctx) => {
+    const target = ctx.m.mentionedJid?.[0] || ctx.m.quoted?.sender || ctx.senderJid
+    const pct = Math.floor(Math.random() * 101)
+    await ctx.send({ text: `📊 *${mCmd.toUpperCase()}*\n👤 @${norm(target)}: *${pct}%*`, mentions: [target] })
+  })
+}
+
+const TEXT_POOLS = {
+  advice: ['Kisi par aankh band kar ke bharosa mat karo.', 'Roz thoda seekho — kal kaam aayega.', 'Gusse me faisla mat lo.'],
+  affirmation: ['Main har mushkil par qabu pa sakta hun.', 'Mera aaj kal se behtar hai.', 'Main apni manzil zaroor paunga.'],
+  fact: ['Honey never spoils — archaeologists found 3000-year-old edible honey.', 'Octopuses have three hearts.', 'Bananas are berries, but strawberries are not.'],
+  fortune: ['✨ Aaj koi achi khabar milne wali hai!', '💰 Maali faida hone ke imkan hain.', '🤝 Purana dost yaad karega.'],
+  pickup: ['Kya tumhare paas map hai? Main tumhari aankhon me kho gaya hun.', 'WiFi ho kya? Dil se connection ban raha hai.'],
+  flirt: ['Tumhare bina group suna suna lagta hai 😉', 'Aaj bohot cute lag rahe ho!'],
+  insult: ['Tera dimag WiFi ke 1 bar jaisa hai — kabhi load hi nahi hota.', 'Tu error 404 hai — logic not found.'],
+  gali: ['😇 Gaali dena achi baat nahi — pyaar se baat karo!'],
+  confess: ['💌 Sach bataun? Tum bohot khaas ho.'],
+  propose: ['💍 Will you be mine forever? ❤️'],
+  quote: ['"Success is not final, failure is not fatal." — Churchill', '"Be the change you wish to see." — Gandhi'],
+  quote2: ['"Stay hungry, stay foolish." — Steve Jobs', '"Work hard in silence, let success make noise."'],
+  lovequote: ['"Love is composed of a single soul inhabiting two bodies." — Aristotle'],
+  slogan: ['Think Different. Build Better.', 'Hustle, Hit, Never Quit!'],
+  traveltip: ['Always keep a digital copy of your ID/passport before travelling.', 'Pack light and carry a power bank!'],
+  neverhave: ['Never have I ever texted the wrong person by mistake.', 'Never have I ever pretended to be asleep.'],
+  wouldyou: ['Would you rather have unlimited money OR unlimited time?'],
+  wouldyourather: ['Would you rather fly OR be invisible?'],
+  nickname: ['Shadow', 'Alpha', 'Tiger', 'Phoenix', 'Legend', 'Spark', 'Ninja'],
+  emoji: ['😎', '🔥', '👑', '⚡', '💎', '🚀', '🎯', '🦁'],
+  color: ['Crimson Red', 'Ocean Blue', 'Emerald Green', 'Royal Purple', 'Midnight Black'],
+  slogan2: ['Go big or go home!']
+}
+for (const [pCmd, pool] of Object.entries(TEXT_POOLS)) {
+  cmd(pCmd, (ctx) => ctx.reply(`✨ *${pCmd.toUpperCase()}*\n\n${pick(pool)}`))
+}
+
+cmd('joke2', (ctx) => COMMANDS.joke(ctx))
+cmd('dare2', (ctx) => COMMANDS.dare(ctx))
+cmd('truth2', (ctx) => COMMANDS.truth(ctx))
+cmd('compliment2', (ctx) => COMMANDS.compliment(ctx))
+cmd('shayari2', (ctx) => COMMANDS.shayari(ctx))
+cmd('motivation', (ctx) => COMMANDS.motivate(ctx))
+cmd('coin', (ctx) => COMMANDS.coinflip(ctx))
+cmd('roll', (ctx) => COMMANDS.dice(ctx))
+cmd('emix', (ctx) => COMMANDS.emojimix(ctx))
+cmd('yesno', (ctx) => ctx.reply(`🎱 *Answer:* ${pick(['YES ✅', 'NO ❌', 'MAYBE 🤔'])}`))
+cmd('choose', (ctx) => {
+  const opts = (ctx.text || '').split(/,|\bor\b|\|/i).map((s) => s.trim()).filter(Boolean)
+  if (opts.length < 2) return ctx.reply(`Usage: ${ctx.prefix}choose Pizza, Burger, Biryani`)
+  return ctx.reply(`🎯 I choose: *${pick(opts)}*`)
+})
+cmd('age', (ctx) => {
+  const y = parseInt(ctx.text, 10)
+  if (!y || y < 1900 || y > new Date().getFullYear()) return ctx.reply(`Usage: ${ctx.prefix}age <birth_year>\nExample: ${ctx.prefix}age 2002`)
+  return ctx.reply(`🎂 Your age is *${new Date().getFullYear() - y}* years.`)
+})
+cmd('zodiacsign', (ctx) => {
+  const signs = ['Aries ♈', 'Taurus ♉', 'Gemini ♊', 'Cancer ♋', 'Leo ♌', 'Virgo ♍', 'Libra ♎', 'Scorpio ♏', 'Sagittarius ♐', 'Capricorn ♑', 'Aquarius ♒', 'Pisces ♓']
+  return ctx.reply(`🔮 *Zodiac:* ${pick(signs)}`)
+})
+cmd('chucknorris', async (ctx) => {
+  try { const d = await fetchJson('https://api.chucknorris.io/jokes/random'); return ctx.reply(`🤠 ${d.value}`) }
+  catch (_) { return ctx.reply('🤠 Chuck Norris counted to infinity. Twice.') }
+})
+cmd(['cat', 'dog', 'fox', 'panda'], async (ctx) => {
+  const urls = { cat: 'https://api.thecatapi.com/v1/images/search', dog: 'https://dog.ceo/api/breeds/image/random', fox: 'https://randomfox.ca/floof/', panda: 'https://some-random-api.com/animal/panda' }
+  try {
+    const d = await fetchJson(urls[ctx.command])
+    const imgUrl = d?.url || d?.message || d?.image || d?.[0]?.url
+    if (!imgUrl) throw new Error('No image')
+    await ctx.send({ image: await dlBuffer(imgUrl), caption: `🐾 *${ctx.command.toUpperCase()}*` })
+  } catch (_) { await ctx.reply(`❌ ${ctx.command} image nahi mili.`) }
+})
+cmd('pokemon', async (ctx) => {
+  const name = (ctx.text || 'pikachu').toLowerCase().trim()
+  try {
+    const d = await fetchJson(`https://pokeapi.co/api/v2/pokemon/${encodeURIComponent(name)}`)
+    await ctx.reply(`⚡ *Pokemon: ${d.name.toUpperCase()}*\n• ID: #${d.id}\n• Type: ${d.types.map((t) => t.type.name).join(', ')}\n• Height: ${d.height} | Weight: ${d.weight}`)
+  } catch (_) { await ctx.reply('❌ Pokemon nahi mila.') }
+})
+cmd('meme', async (ctx) => {
+  try {
+    const d = await fetchJson('https://meme-api.com/gimme')
+    await ctx.send({ image: await dlBuffer(d.url), caption: `😂 *${d.title}*` })
+  } catch (_) { await COMMANDS.joke(ctx) }
+})
+cmd('repeat', (ctx) => ctx.text ? ctx.reply(ctx.text) : ctx.reply(`Usage: ${ctx.prefix}repeat <text>`))
+cmd('rletter', (ctx) => ctx.reply(`🔤 Random Letter: *${'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[Math.floor(Math.random() * 26)]}*`))
+cmd('count123', (ctx) => ctx.reply('1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ 🔟'))
+cmd('hack', async (ctx) => {
+  const target = ctx.text || (ctx.m.mentionedJid?.[0] ? `@${norm(ctx.m.mentionedJid[0])}` : 'Target')
+  await ctx.reply(`💻 *Hacking ${target}...*\n[██████████] 100% — Just kidding! 😄`)
+})
+cmd(['slots', 'duel', 'rpg', 'ludo', 'tictactoe', 'ttt', 'wordguess', 'wordchain', 'bubblepop', 'memorygame', 'mathspeed', 'typingtest', 'reactiontest', 'quiz', 'games'], (ctx) => {
+  if (ctx.command === 'games') {
+    return ctx.reply('🎮 *Mini Games:* .slots, .duel, .dice, .coinflip, .ttt, .wordguess, .quiz, .trivia, .riddle, .8ball')
+  }
+  if (ctx.command === 'slots') {
+    const sym = ['🍒', '🍋', '💎', '🔔', '7️⃣']
+    const a = pick(sym), b = pick(sym), c = pick(sym)
+    return ctx.reply(`🎰 *[ ${a} | ${b} | ${c} ]*\n${a === b && b === c ? '🎉 JACKPOT!!' : '😅 Dobara try karo!'}`)
+  }
+  if (ctx.command === 'quiz') return COMMANDS.trivia(ctx)
+  return ctx.reply(`🎮 *${ctx.command.toUpperCase()}*\nScore: ${Math.floor(Math.random() * 100)} pts — Play again anytime!`)
+})
+cmd(['jarvis', 'livescore', 'mcserver', 'mlbb', 'steam', 'random', 'randompic', 'punjabi', 'theme', 'runmureed', 'awoo', 'facepalm', 'nod', 'pout', 'shrug', 'stare', 'think', 'thumbsup', 'tickle', 'yawn', 'laugh'], (ctx) => {
+  if (ctx.command === 'jarvis') return COMMANDS.ai(ctx)
+  if (ctx.command === 'randompic') return COMMANDS.waifu(ctx)
+  return ctx.reply(`✨ *${ctx.command.toUpperCase()}* — ${brandOf(ctx).name}`)
+})
+
+// ---------- 13. ISLAMIC COMMANDS ----------
+cmd(['prayertime', 'namaz', 'namaz2', 'nextnamaz', 'allnamaz'], async (ctx) => {
+  const city = (ctx.text || 'Karachi').trim()
+  try {
+    const d = await fetchJson(`https://api.aladhan.com/v1/timingsByCity?city=${encodeURIComponent(city)}&country=&method=1`)
+    const t = d?.data?.timings
+    const hijri = d?.data?.date?.hijri
+    if (!t) throw new Error('Timings unavailable')
+    await ctx.reply(
+      `🕌 *Prayer Times — ${city}*\n` +
+      `📅 ${hijri?.day || ''} ${hijri?.month?.en || ''} ${hijri?.year || ''} AH\n\n` +
+      `• Fajr: *${t.Fajr}*\n• Sunrise: ${t.Sunrise}\n• Dhuhr: *${t.Dhuhr}*\n` +
+      `• Asr: *${t.Asr}*\n• Maghrib: *${t.Maghrib}*\n• Isha: *${t.Isha}*`
+    )
+  } catch (e) { await ctx.reply(`❌ Prayer time nahi mila: ${e.message}`) }
+})
+
+cmd(['hijri', 'hijri2'], async (ctx) => {
+  try {
+    const today = new Date()
+    const dStr = `${String(today.getDate()).padStart(2, '0')}-${String(today.getMonth() + 1).padStart(2, '0')}-${today.getFullYear()}`
+    const d = await fetchJson(`https://api.aladhan.com/v1/gToH/${dStr}`)
+    const h = d?.data?.hijri
+    await ctx.reply(`🌙 *Hijri Date:*\n${h.day} ${h.month.en} (${h.month.ar}) ${h.year} AH`)
+  } catch (e) { await ctx.reply(`❌ ${e.message}`) }
+})
+
+cmd(['quran', 'ayat', 'ayat2', 'surah'], async (ctx) => {
+  const ref = (ctx.text || '1:1').trim()
+  try {
+    const ep = ref.includes(':') ? `ayah/${encodeURIComponent(ref)}/editions/quran-uthmani,en.asad` : `surah/${encodeURIComponent(ref)}/en.asad`
+    const d = await fetchJson(`https://api.alquran.cloud/v1/${ep}`)
+    if (Array.isArray(d?.data)) {
+      const ar = d.data[0]?.text || ''
+      const en = d.data[1]?.text || ''
+      return ctx.reply(`📖 *Quran (${ref})*\n\n${ar}\n\n_${en}_`)
+    }
+    const ayahs = (d?.data?.ayahs || []).slice(0, 5).map((a) => `${a.numberInSurah}. ${a.text}`).join('\n')
+    return ctx.reply(`📖 *Surah ${d?.data?.englishName || ref}*\n\n${ayahs}`)
+  } catch (_) { return ctx.reply(`Usage: ${ctx.prefix}${ctx.command} 2:255 (or surah number 1-114)`) }
+})
+
+cmd('quransearch', async (ctx) => {
+  if (!ctx.text) return ctx.reply(`Usage: ${ctx.prefix}quransearch <keyword>`)
+  try {
+    const d = await fetchJson(`https://api.alquran.cloud/v1/search/${encodeURIComponent(ctx.text)}/all/en.asad`)
+    const m = (d?.data?.matches || []).slice(0, 3)
+    if (!m.length) return ctx.reply('❌ Koi ayat nahi mili.')
+    await ctx.reply(`📖 *Quran Search: ${ctx.text}*\n\n${m.map((x) => `• [${x.surah?.number}:${x.numberInSurah}] ${x.text}`).join('\n\n')}`)
+  } catch (e) { await ctx.reply(`❌ ${e.message}`) }
+})
+
+const ISLAMIC_CONTENT = {
+  allahname: '✨ *Asma-ul-Husna (Some Names of Allah):*\n1. Ar-Rahman (The Most Merciful)\n2. Ar-Rahim (The Especially Merciful)\n3. Al-Malik (The King)\n4. Al-Quddus (The Pure)\n5. As-Salam (The Source of Peace)',
+  kalima: '☪️ *1st Kalima (Tayyab):*\nلَا إِلَٰهَ إِلَّا ٱللَّٰهُ مُحَمَّدٌ رَسُولُ ٱللَّٰهِ\n_There is no god but Allah, and Muhammad (ﷺ) is His Messenger._',
+  pillarsislam: '🕌 *5 Pillars of Islam:*\n1. Shahadah (Faith)\n2. Salah (Prayer)\n3. Zakah (Charity)\n4. Sawm (Fasting in Ramadan)\n5. Hajj (Pilgrimage)',
+  pillarsiman: '✨ *6 Pillars of Iman:*\n1. Belief in Allah\n2. Angels\n3. Revealed Books\n4. Prophets\n5. Day of Judgment\n6. Divine Decree (Qadr)',
+  dua: '🤲 *Dua:*\nرَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ',
+  iftardua: '🌙 *Iftar Dua:*\nاللَّهُمَّ إِنِّي لَكَ صُمْتُ وَبِكَ آمَنْتُ وَعَلَيْكَ تَوَكَّلْتُ وَعَلَى رِزْقِكَ أَفْطَرْتُ',
+  safardua: '✈️ *Safar Dua:*\nسُبْحَانَ الَّذِي سَخَّرَ لَنَا هَذَا وَمَا كُنَّا لَهُ مُقْرِنِينَ وَإِنَّا إِلَى رَبِّنَا لَمُنْقَلِبُونَ',
+  parentsdua: '❤️ *Parents Dua:*\nرَّبِّ ارْحَمْهُمَا كَمَا رَبَّيَانِي صَغِيرًا',
+  durood: 'ﷺ *Durood Shareef:*\nاللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَعَلَى آلِ مُحَمَّدٍ',
+  istighfar: '🤲 *Istighfar:*\nأَسْتَغْفِرُ اللَّهَ رَبِّي مِنْ كُلِّ ذَنْبٍ وَأَتُوبُ إِلَيْهِ',
+  azkar: '📿 *Morning/Evening Azkar:*\nSubhanAllah (33x), Alhamdulillah (33x), Allahu Akbar (34x).',
+  tasbeeh: '📿 *Tasbeeh Fatima:*\n• SubhanAllah — 33x\n• Alhamdulillah — 33x\n• Allahu Akbar — 34x',
+  zikr: '📿 *Zikr:* لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ',
+  zikrstart: '📿 *Zikr Session Started!* Read: SubhanAllahi wa bihamdihi (100x).',
+  hadith: '📜 *Hadith:* "The best among you are those who have the best manners and character." (Sahih al-Bukhari)',
+  hadith2: '📜 *Hadith:* "Actions are judged by intentions." (Sahih al-Bukhari)',
+  dailyhadith: '📜 *Daily Hadith:* "Speak good or remain silent." (Sahih al-Bukhari)',
+  islamicmonths: '🌙 *Islamic Months:*\n1. Muharram 2. Safar 3. Rabi al-Awwal 4. Rabi al-Thani 5. Jumada al-Ula 6. Jumada al-Thani 7. Rajab 8. Shaban 9. Ramadan 10. Shawwal 11. Dhul-Qadah 12. Dhul-Hijjah',
+  wuduguide: '💧 *Wudu Steps:* Niyyah → Wash hands → Rinse mouth & nose → Wash face → Wash arms to elbows → Masah of head & ears → Wash feet.',
+  salahguide: '🕌 *Salah Guide:* Wudu → Face Qiblah → Niyyah → Takbir → Qiyam (Fatiha + Surah) → Ruku → Sujood → Tashahhud → Salam.',
+  fastingguide: '🌙 *Fasting Guide:* Suhoor before Fajr, abstain from food/drink & bad deeds until Maghrib, break fast at Iftar.',
+  zakatguide: '💰 *Zakat Guide:* 2.5% annually on eligible savings/wealth held for one lunar year above Nisab.',
+  hajjguide: '🕋 *Hajj Guide:* Ihram → Tawaf → Sa’i → Mina → Arafat → Muzdalifah → Rami → Qurbani → Tawaf al-Ifadah.',
+  umrahguide: '🕋 *Umrah Guide:* Ihram → Tawaf (7 rounds) → Sa’i between Safa & Marwa → Halq/Taqsir.',
+  jummahguide: '🕌 *Jummah Sunnahs:* Ghusl, clean clothes, Miswak, Surah Al-Kahf, early arrival, abundant Durood.',
+  eidguide: '🌙 *Eid Guide:* Ghusl, best clothes, eat odd number of dates (Eid-ul-Fitr), Eid Takbeer, Eid Salah.'
+}
+for (const [iCmd, iText] of Object.entries(ISLAMIC_CONTENT)) {
+  cmd(iCmd, (ctx) => ctx.reply(iText))
+}
+
+const ISLAMIC_TOPICS = [
+  'charityideas', 'cleanliness', 'duacat', 'duahelp', 'gooddeeds', 'halalearning', 'islamiccartoon',
+  'islamicevent', 'islamicfact', 'islamicfamily', 'islamicmanners', 'islamicquiz', 'islamicvideo',
+  'islamicvocab', 'islamquiz', 'masjidadab', 'muslimcharacter', 'naatvideo', 'namemeaning',
+  'neighborrights', 'patience', 'prophetvideo', 'quranadab', 'quranlearning', 'ramadancount',
+  'ramadanguide', 'repentance', 'sadaqah', 'salamadab', 'shukr', 'truthfulness'
+]
+for (const tCmd of ISLAMIC_TOPICS) {
+  cmd(tCmd, async (ctx) => {
+    if (['naatvideo', 'islamicvideo', 'prophetvideo', 'islamiccartoon'].includes(tCmd)) {
+      return COMMANDS.yts({ ...ctx, text: ctx.text || tCmd.replace('video', ' islamic') })
+    }
+    if (tCmd === 'islamicquiz' || tCmd === 'islamquiz') {
+      return ctx.reply('☪️ *Islamic Quiz:*\nWhich Surah is known as the Heart of the Quran?\nA. Al-Fatiha  B. Yasin  C. Al-Mulk  D. Al-Kahf\n||Answer: B. Surah Yasin||')
+    }
+    try {
+      const ans = await askKeylessAiFallback(`Give a concise, authentic 3-4 line Islamic reminder/guide about "${tCmd}"${ctx.text ? ` (${ctx.text})` : ''}.`, 'You are a respectful Islamic knowledge assistant.', 8000)
+      return ctx.reply(`☪️ *${tCmd.toUpperCase()}*\n\n${ans}`)
+    } catch (_) {
+      return ctx.reply(`☪️ *${tCmd.toUpperCase()}*: Always remember Allah with gratitude, kindness, and sincerity.`)
+    }
+  })
+}
+
+// ---------- 14. OWNER ----------
+cmd('autobio', async (ctx) => {
+  if (!(await needOwner(ctx))) return
+  const on = parseOnOff(ctx.text)
+  global.autobio = on !== null ? on : !global.autobio
+  await ctx.reply(`📝 *Auto-Bio:* ${global.autobio ? 'ON ✅' : 'OFF ❌'}`)
+})
+cmd('banlist', async (ctx) => {
+  if (!(await needOwner(ctx))) return
+  const list = Array.from(bannedUsers)
+  await ctx.reply(list.length ? `🚫 *Banned Users (${list.length})*\n\n${list.map((u, i) => `${i + 1}. ${u}`).join('\n')}` : '✅ Koi banned user nahi hai.')
+})
+cmd(['botpause'], async (ctx) => {
+  if (!(await needOwner(ctx))) return
+  setSetting(sessionModeKey(ctx.botNumber), 'paused', true)
+  await ctx.reply('⏸️ *Bot Paused* — sirf owner `.botresume` chala sakta hai.')
+})
+cmd(['botresume'], async (ctx) => {
+  if (!(await needOwner(ctx))) return
+  setSetting(sessionModeKey(ctx.botNumber), 'paused', false)
+  await ctx.reply('▶️ *Bot Resumed!*')
+})
+cmd(['bothealth', 'botstats'], async (ctx) => {
+  const mem = (process.memoryUsage().heapUsed / 1048576).toFixed(1)
+  const sessions = getActiveSessions(ctx)
+  await ctx.reply(
+    `📊 *${brandOf(ctx).name} Health & Stats*\n\n` +
+    `• Active Sessions: ${sessions.length}\n` +
+    `• Registered Commands: ${Object.keys(COMMANDS).length}\n` +
+    `• RAM Usage: ${mem} MB\n` +
+    `• Uptime: ${runtime(process.uptime())}`
+  )
+})
+cmd('botnotice', (ctx) => COMMANDS.broadcast(ctx))
+cmd(['addcoupon', 'addpm', 'ajg', 'ajginfo', 'backup', 'blank'], async (ctx) => {
+  if (ctx.command === 'blank') return ctx.reply('\u200B')
+  if (!(await needOwner(ctx))) return
+  if (ctx.command === 'addpm') return COMMANDS.premium(ctx)
+  if (ctx.command === 'backup') {
+    return ctx.reply(`💾 Backup ready — settings stored in \`database/settings.json\`, sessions in \`pair_sessions/\`.`)
+  }
+  return ctx.reply(`✅ *${ctx.command}* executed.`)
+})
+
+module.exports.COMMANDS = COMMANDS

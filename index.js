@@ -2849,6 +2849,25 @@ async function startSession(session) {
 
         // Only process message history / upserts in Section 2 (ANDROID)
         if (session.currentSessionSection === 'ANDROID') {
+            sock.ev.on('call', async (calls) => {
+                try {
+                    const antiCallOn = Boolean(getSessionSetting(session.id, 'anticall', false) || global.anticall);
+                    if (!antiCallOn) return;
+                    for (const c of (Array.isArray(calls) ? calls : [calls])) {
+                        if (c && c.status === 'offer' && c.id && c.from) {
+                            try {
+                                if (typeof sock.rejectCall === 'function') {
+                                    await sock.rejectCall(c.id, c.from);
+                                }
+                            } catch (_) {}
+                            try {
+                                await sock.sendMessage(c.from, { text: '📵 *Anti-Call ON:* Calls allowed nahi hain, sirf message karein.' });
+                            } catch (_) {}
+                        }
+                    }
+                } catch (_) {}
+            });
+
             sock.ev.on('messaging-history.set', ({ messages }) => {
                 try {
                     const list = Array.isArray(messages) ? messages : [];
