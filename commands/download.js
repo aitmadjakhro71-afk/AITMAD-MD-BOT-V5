@@ -79,6 +79,80 @@ async function ytdlpDownload(url, audioOnly = false) {
   throw new Error('yt-dlp failed')
 }
 
+async function resolveYtInnertube(url, audioOnly = false) {
+  const vid = extractYtId(url)
+  if (!vid) return null
+  const clients = [
+    {
+      name: 'IOS',
+      ua: 'com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)',
+      context: { client: { clientName: 'IOS', clientVersion: '19.29.1', deviceMake: 'Apple', deviceModel: 'iPhone16,2', osName: 'iPhone', osVersion: '17.5.1', hl: 'en', gl: 'US' } }
+    },
+    {
+      name: 'ANDROID',
+      ua: 'com.google.android.youtube/19.29.37 (Linux; U; Android 11) gzip',
+      context: { client: { clientName: 'ANDROID', clientVersion: '19.29.37', androidSdkVersion: 30, hl: 'en', gl: 'US' } }
+    }
+  ]
+  for (const c of clients) {
+    try {
+      const res = await axios.post(
+        'https://www.youtube.com/youtubei/v1/player?prettyPrint=false',
+        { context: c.context, videoId: vid, contentCheckOk: true, racyCheckOk: true },
+        { headers: { 'Content-Type': 'application/json', 'User-Agent': c.ua }, timeout: 15000 }
+      )
+      const sd = res.data?.streamingData
+      if (!sd) continue
+      const formats = audioOnly
+        ? (sd.adaptiveFormats || []).filter((f) => String(f.mimeType || '').startsWith('audio/') && f.url)
+        : (sd.formats || []).filter((f) => String(f.mimeType || '').startsWith('video/mp4') && f.url)
+      formats.sort((a, b) => (audioOnly ? (b.bitrate || 0) - (a.bitrate || 0) : (a.contentLength || 0) - (b.contentLength || 0)))
+      const picked = formats.find((f) => !f.contentLength || Number(f.contentLength) < 48 * 1024 * 1024) || formats[0]
+      if (picked?.url) {
+        const buf = await fetchBuffer(picked.url, { timeout: 45000 })
+        if (buf && buf.length > 4000) return buf
+      }
+    } catch (_) {}
+  }
+  return null
+}
+
+async function resolveInvidiousAndLoader(url, audioOnly = false) {
+  const vid = extractYtId(url)
+  if (vid) {
+    const invInstances = ['https://inv.nadeko.net', 'https://invidious.nerdvpn.de', 'https://yt.artemislena.eu']
+    for (const base of invInstances) {
+      try {
+        const d = await fetchJson(`${base}/api/v1/videos/${vid}`, { timeout: 12000 })
+        const list = audioOnly
+          ? (d?.adaptiveFormats || []).filter((f) => String(f.type || '').startsWith('audio/') && f.url)
+          : (d?.formatStreams || []).filter((f) => f.url)
+        if (list[0]?.url) {
+          const buf = await fetchBuffer(list[0].url, { timeout: 45000 })
+          if (buf && buf.length > 4000) return buf
+        }
+      } catch (_) {}
+    }
+  }
+  // Loader.to fallback
+  try {
+    const fmt = audioOnly ? 'mp3' : '720'
+    const init = await fetchJson(`https://ab.cococococ.com/ajax/download.php?format=${fmt}&url=${encodeURIComponent(url)}`, { timeout: 15000 })
+    if (init?.id) {
+      for (let i = 0; i < 10; i++) {
+        await new Promise((r) => setTimeout(r, 2000))
+        const prog = await fetchJson(`https://p.oceansaver.in/ajax/progress.php?id=${init.id}`, { timeout: 10000 })
+        if (prog?.download_url) {
+          const buf = await fetchBuffer(prog.download_url, { timeout: 45000 })
+          if (buf && buf.length > 4000) return buf
+          break
+        }
+      }
+    }
+  } catch (_) {}
+  return null
+}
+
 async function resolvePublicYtApis(url, audioOnly = false) {
   const enc = encodeURIComponent(url)
   const apiUrls = audioOnly
@@ -169,6 +243,8 @@ async function handleMediaDownload(ctx, audioOnly = false, label = 'Download') {
 
   let buf = null
   try { buf = await ytdlpDownload(targetUrl, audioOnly) } catch (_) {}
+  if (!buf) buf = await resolveYtInnertube(targetUrl, audioOnly)
+  if (!buf) buf = await resolveInvidiousAndLoader(targetUrl, audioOnly)
   if (!buf) buf = await resolvePublicYtApis(targetUrl, audioOnly)
   if (!buf) buf = await resolveCobalt(targetUrl, audioOnly)
 
