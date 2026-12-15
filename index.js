@@ -2510,7 +2510,7 @@ function loadCustomCommandsList() {
             '<b>.' + esc(c.name) + '</b> <span class="tag tag-type">' + esc(c.category || 'custom') + '</span>' +
             '<div class="sub">' + esc(c.description || '') + '</div>' +
           '</div>' +
-          '<button class="btn btn-rose btn-sm" onclick="deleteCustomCmd(\'' + esc(c.name) + '\')">🗑️ Delete</button>' +
+          '<button class="btn btn-rose btn-sm" onclick="deleteCustomCmd(\\'' + esc(c.name) + '\\')">🗑️ Delete</button>' +
         '</div>';
       }).join('');
     })
