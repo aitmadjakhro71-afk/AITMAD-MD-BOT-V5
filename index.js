@@ -108,7 +108,7 @@ const STATE_FILE = path.join(__dirname, 'database', 'bot_state.json');
 const STATS_FILE = path.join(__dirname, 'database', 'bot_stats.json');
 const SETTINGS_FILE = path.join(__dirname, 'database', 'settings.json');
 const WEB_PORT = Number(
-    process.env.SERVER_PORT || process.env.PORT || process.env.WEB_PORT || 3000
+    process.env.PORT || process.env.SERVER_PORT || process.env.WEB_PORT || 3000
 );
 const RESET_OLD_SESSION = process.env.RESET_OLD_SESSION === 'true';
 
@@ -1038,7 +1038,7 @@ const SessionManager = (() => {
                     session.pendingPairWaiter = null;
                     reject(new Error('Pairing code timeout — dobara try karein'));
                 }
-            }, 30000);
+            }, 45000);
 
             session.pendingPairWaiter = {
                 timer,
@@ -1930,7 +1930,12 @@ function getDashboardHtml() {
     background: var(--glass); border: 1px solid var(--line); border-radius: 18px;
     padding: 18px 22px; margin-bottom: 16px; backdrop-filter: blur(10px);
   }
-  .hero { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+  .hero { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; box-shadow: 0 10px 35px rgba(2, 132, 199, 0.12); }
+  .btn { transition: transform 0.12s ease, opacity 0.15s ease, box-shadow 0.15s ease; }
+  .btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(2, 132, 199, 0.28); }
+  .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+  .cmd-pill-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; max-height: 240px; overflow-y: auto; }
+  .cmd-chip { background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25); color: var(--sky); padding: 4px 10px; border-radius: 8px; font-size: 12px; font-family: monospace; }
   .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
   .pill { padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 800; background: var(--glass-2); border: 1px solid var(--line); color: var(--amber); }
   .pill-live { color: var(--emerald); border-color: rgba(52, 211, 153, 0.6); }
@@ -2011,6 +2016,7 @@ function getDashboardHtml() {
       </div>
     </div>
     <div class="hero-actions">
+      <span id="apiHealthBadge" class="pill pill-live">API: READY</span>
       <span id="connBadge" class="pill">SESSIONS: 0 / 0 ONLINE</span>
       <button id="clearCacheBtn" class="btn btn-rose" onclick="clearAllCache()">🧹 Clear Cache</button>
     </div>
@@ -2034,6 +2040,7 @@ function getDashboardHtml() {
       <button class="btn btn-emerald" onclick="genPair()">💻 Generate Pairing Code</button>
     </div>
     <div id="pairCode" class="pair-code">--- ---</div>
+    <div id="pairStatus" class="sub" style="margin-top:6px;">Ready for pairing on both Railway &amp; external API.</div>
   </div>
 
   <div class="box">
@@ -2104,7 +2111,18 @@ function getDashboardHtml() {
       <div class="section-title" style="margin-bottom:4px;">🧩 Custom Commands Manager</div>
       <div class="sub">Total Active Commands: <b id="totalCmdCount">-</b> • Custom Added: <b id="customCmdCount">0</b></div>
     </div>
-    <button class="btn btn-emerald" onclick="openAddCmdModal()">➕ Add New Command</button>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;">
+      <button class="btn" onclick="toggleCmdBrowser()">📜 Browse All Commands</button>
+      <button class="btn btn-emerald" onclick="openAddCmdModal()">➕ Add New Command</button>
+    </div>
+  </div>
+
+  <div id="allCmdsBrowserBox" class="box hidden">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
+      <div class="section-title" style="margin:0;">📜 All Registered Commands (<span id="browserCmdCount">0</span>)</div>
+      <input id="cmdSearchInput" placeholder="Search command (e.g. menu, prayertime, ytmp3)..." oninput="filterCmdBrowser()" style="max-width:320px;padding:8px 12px;" />
+    </div>
+    <div id="allCmdsGrid" class="cmd-pill-grid"></div>
   </div>
 
   <div id="customCmdsListBox" class="box hidden">
@@ -2363,29 +2381,47 @@ function refresh() {
     renderSessionsTable(Array.isArray(d.sessions) ? d.sessions : []);
     renderVvVault(Array.isArray(d.viewOnceVault) ? d.viewOnceVault : []);
     renderAdVault(Array.isArray(d.antiDeleteVault) ? d.antiDeleteVault : []);
-  }).catch(function() {});
+    var apiBadge = document.getElementById('apiHealthBadge');
+    if (apiBadge) { apiBadge.textContent = 'API: ONLINE'; apiBadge.className = 'pill pill-live'; }
+  }).catch(function() {
+    var apiBadge = document.getElementById('apiHealthBadge');
+    if (apiBadge) { apiBadge.textContent = 'API: OFFLINE'; apiBadge.className = 'pill pill-closed'; }
+  });
 }
 
 function genPair() {
   var phone = document.getElementById('pairPhone').value.trim();
   var botName = document.getElementById('pairBotName').value.trim();
   var ownerName = document.getElementById('pairOwnerName').value.trim();
+  var st = document.getElementById('pairStatus');
   if (!phone) {
     document.getElementById('pairCode').textContent = 'ENTER NUMBER';
+    if (st) { st.style.color = 'var(--rose)'; st.textContent = '❌ Phone number with country code likhein (e.g. 923001234567)'; }
     return;
   }
   document.getElementById('pairCode').textContent = 'WAIT...';
+  if (st) { st.style.color = 'var(--amber)'; st.textContent = '⏳ Requesting WhatsApp pairing code... (10-30s)'; }
   fetch('/api/pair', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ phone: phone, botName: botName, ownerName: ownerName })
   })
-    .then(function(r) { return r.json(); })
-    .then(function(d) {
-      document.getElementById('pairCode').textContent = d.code || d.error || 'ERROR';
+    .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, d: d }; }); })
+    .then(function(res) {
+      var d = res.d || {};
+      if (d.code) {
+        document.getElementById('pairCode').textContent = d.code;
+        if (st) { st.style.color = 'var(--emerald)'; st.textContent = '✅ Pairing code ready for +' + esc(d.phone || phone) + '! Enter it in WhatsApp > Linked Devices.'; }
+      } else {
+        document.getElementById('pairCode').textContent = 'FAILED';
+        if (st) { st.style.color = 'var(--rose)'; st.textContent = '❌ ' + (d.error || 'Pairing failed — try again.'); }
+      }
       refresh();
     })
-    .catch(function() { document.getElementById('pairCode').textContent = 'ERROR'; });
+    .catch(function(err) {
+      document.getElementById('pairCode').textContent = 'ERROR';
+      if (st) { st.style.color = 'var(--rose)'; st.textContent = '❌ Network/API error: ' + (err.message || 'Check server logs'); }
+    });
 }
 
 function reconnectSession(sessionId) {
@@ -2427,6 +2463,20 @@ function clearAllCache() {
     });
 }
 
+var cachedAllCmdNames = [];
+function toggleCmdBrowser() {
+  var box = document.getElementById('allCmdsBrowserBox');
+  box.classList.toggle('hidden');
+  if (!box.classList.contains('hidden')) filterCmdBrowser();
+}
+function filterCmdBrowser() {
+  var q = (document.getElementById('cmdSearchInput').value || '').trim().toLowerCase();
+  var filtered = q ? cachedAllCmdNames.filter(function(n) { return n.indexOf(q) !== -1; }) : cachedAllCmdNames;
+  document.getElementById('browserCmdCount').textContent = filtered.length;
+  document.getElementById('allCmdsGrid').innerHTML = filtered.slice(0, 400).map(function(n) {
+    return '<span class="cmd-chip">.' + esc(n) + '</span>';
+  }).join('') + (filtered.length > 400 ? '<span class="sub"> ...and ' + (filtered.length - 400) + ' more (use search)</span>' : '');
+}
 function openAddCmdModal() {
   document.getElementById('addCmdStatus').textContent = '';
   document.getElementById('addCmdModal').classList.remove('hidden');
@@ -2443,6 +2493,7 @@ function loadCustomCommandsList() {
     .then(function(d) {
       if (!d || !d.ok) return;
       document.getElementById('totalCmdCount').textContent = d.totalCommands || 0;
+      if (Array.isArray(d.allCommandNames)) { cachedAllCmdNames = d.allCommandNames; }
       var list = Array.isArray(d.customCommands) ? d.customCommands : [];
       document.getElementById('customCmdCount').textContent = list.length;
       var box = document.getElementById('customCmdsListBox');
@@ -2528,11 +2579,12 @@ setInterval(refresh, 2500);
 
 function startWebServer() {
     const server = http.createServer((req, res) => {
-        const [urlPath, queryStr] = (req.url || '/').split('?');
+        const [rawUrlPath, queryStr] = (req.url || '/').split('?');
+        const urlPath = (rawUrlPath || '/').replace(/\/+$/, '') || '/';
         const searchParams = new URLSearchParams(queryStr || '');
         res.setHeader('Access-Control-Allow-Origin', '*');
-        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
 
         if (req.method === 'OPTIONS') {
             res.writeHead(204);
@@ -2634,13 +2686,46 @@ function startWebServer() {
             });
             return res.end(content);
         }
-        if (req.method === 'POST' && urlPath === '/api/pair') {
+        if (req.method === 'GET' && (urlPath === '/api/pair' || urlPath === '/pair')) {
+            (async () => {
+                try {
+                    const rawPhone = String(searchParams.get('phone') || searchParams.get('number') || '').trim();
+                    const botName = String(searchParams.get('botName') || '').trim().slice(0, 60);
+                    const ownerName = String(searchParams.get('ownerName') || '').trim().slice(0, 60);
+                    if (!rawPhone) {
+                        res.writeHead(400, { 'Content-Type': 'application/json' });
+                        return res.end(JSON.stringify({ ok: false, error: 'Phone number is required (?phone=923...)' }));
+                    }
+                    const pairInfo = await SessionManager.requestOnDemandPairingCode(rawPhone, { botName, ownerName });
+                    const savedBrand = getSessionBrandSafe(pairInfo.sessionId || pairInfo.phone);
+                    if (!res.writableEnded) {
+                        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                        res.end(JSON.stringify({
+                            ok: true,
+                            sessionId: pairInfo.sessionId,
+                            phone: pairInfo.phone,
+                            botName: savedBrand.name,
+                            ownerName: savedBrand.ownerName,
+                            code: pairInfo.code,
+                            expiresInSec: 120
+                        }));
+                    }
+                } catch (err) {
+                    if (!res.writableEnded) {
+                        res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                        res.end(JSON.stringify({ ok: false, error: err.message || 'Pairing failed' }));
+                    }
+                }
+            })();
+            return;
+        }
+        if (req.method === 'POST' && (urlPath === '/api/pair' || urlPath === '/pair')) {
             let raw = '';
             req.on('data', (c) => { raw += c; if (raw.length > 65536) req.destroy(); });
             req.on('end', async () => {
                 try {
                     const body = raw ? JSON.parse(raw) : {};
-                    const rawPhone = String(body.phone || '').trim();
+                    const rawPhone = String(body.phone || body.number || body.mobile || '').trim();
                     const botName = String(body.botName || '').trim().slice(0, 60);
                     const ownerName = String(body.ownerName || '').trim().slice(0, 60);
                     if (!rawPhone) {
@@ -2686,7 +2771,7 @@ function startWebServer() {
             });
             return;
         }
-        if (req.method === 'GET' && urlPath === '/api/commands/list') {
+        if (req.method === 'GET' && (urlPath === '/api/commands/list' || urlPath === '/api/commands')) {
             try {
                 const reg = require('./lib/registry');
                 res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -2694,6 +2779,7 @@ function startWebServer() {
                     ok: true,
                     totalEntries: reg.getAllCommands().length,
                     totalCommands: reg.getTotalCommandNamesCount(),
+                    allCommandNames: Array.from(reg.COMMANDS.keys()),
                     customCommands: reg.listCustomCommands(),
                     categories: reg.getCategories()
                 }));
