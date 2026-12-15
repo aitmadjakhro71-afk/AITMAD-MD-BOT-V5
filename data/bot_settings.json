@@ -1,5 +1,10 @@
 {
-  "session:923213512243": {
+  "session:923001112233": {
     "autovv": true
+  },
+  "global": {
+    "knownPrivateJids": [
+      "923009998877@s.whatsapp.net"
+    ]
   }
 }
