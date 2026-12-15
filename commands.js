@@ -10,8 +10,15 @@ const {
   toJid,
   isGroupJid,
   getBotNumber,
+  getSessionBrand,
+  setSessionBrand,
+  getPersonalInboxTargets,
   isOwnerUser,
+  safeSend,
+  groupMetaCache,
+  getGroupMeta,
   isGroupAdmin,
+  downloadMediaFromMessage,
   handleAutoViewOnce,
   unwrapMessageLayers,
   antiDeleteVault
@@ -58,6 +65,89 @@ function extractBodyText(m) {
   )
 }
 
+async function handleAntiDeleteRevoke(sock, m, botNumber) {
+  try {
+    const scope = sessionModeKey(botNumber)
+    if (!getSetting(scope, 'antidelete', true)) return false
+
+    const unwrapped = unwrapMessageLayers(m.message) || m.message || {}
+    const protoMsg = unwrapped.protocolMessage
+    if (!protoMsg || (protoMsg.type !== 0 && protoMsg.type !== 'REVOKE')) return false
+
+    const targetId = protoMsg?.key?.id || ''
+    if (!targetId) return false
+    const cached = antiDeleteVault.get(targetId)
+    if (!cached) return false
+
+    const targets = getPersonalInboxTargets(sock, botNumber)
+    if (!targets.length) return false
+
+    const chatJid = cached.chat || m.chat || m.key?.remoteJid || ''
+    const senderNum = norm(cached.sender || m.sender || chatJid) || 'Unknown'
+    let chatLabel = 'Private Chat'
+    if (isGroupJid(chatJid)) {
+      const meta = await getGroupMeta(sock, chatJid)
+      chatLabel = meta?.subject ? `${meta.subject} (Group)` : `Group (${norm(chatJid)})`
+    }
+
+    const inner = unwrapMessageLayers(cached.message) || cached.message || {}
+    const textBody =
+      inner.conversation ||
+      inner.extendedTextMessage?.text ||
+      inner.imageMessage?.caption ||
+      inner.videoMessage?.caption ||
+      inner.documentMessage?.caption ||
+      ''
+
+    const header =
+      `🗑️ *ANTI-DELETE RECOVERED*\n` +
+      `• *Sender:* +${senderNum}\n` +
+      `• *Chat:* ${chatLabel}\n` +
+      `• *Time:* ${new Date().toLocaleString('en-PK', { timeZone: 'Asia/Karachi' })}`
+
+    const hasMedia = Boolean(
+      inner.imageMessage ||
+      inner.videoMessage ||
+      inner.audioMessage ||
+      inner.stickerMessage ||
+      inner.documentMessage ||
+      inner.ptvMessage
+    )
+
+    let media = cached.media || null
+    if (hasMedia && !media) {
+      try { media = await downloadMediaFromMessage(inner) } catch (_) {}
+    }
+
+    for (const targetJid of targets) {
+      try {
+        if (media && media.buffer) {
+          const cap = textBody ? `${header}\n\n📝 *Caption:* ${textBody}` : header
+          if (media.mediaType === 'image') {
+            await sock.sendMessage(targetJid, { image: media.buffer, caption: cap })
+          } else if (media.mediaType === 'video') {
+            await sock.sendMessage(targetJid, { video: media.buffer, caption: cap, ptv: media.isPtv })
+          } else if (media.mediaType === 'audio') {
+            await sock.sendMessage(targetJid, { text: header })
+            await sock.sendMessage(targetJid, { audio: media.buffer, mimetype: media.mimetype || 'audio/ogg; codecs=opus', ptt: media.ptt })
+          } else if (media.mediaType === 'sticker') {
+            await sock.sendMessage(targetJid, { text: header })
+            await sock.sendMessage(targetJid, { sticker: media.buffer })
+          } else {
+            await sock.sendMessage(targetJid, { document: media.buffer, mimetype: media.mimetype || 'application/octet-stream', fileName: media.fileName || 'deleted_file', caption: cap })
+          }
+        } else if (textBody) {
+          await sock.sendMessage(targetJid, { text: `${header}\n\n💬 *Deleted Message:*\n${textBody}` })
+        }
+      } catch (_) {}
+    }
+    return true
+  } catch (err) {
+    console.error('[antidelete] error:', err?.message || err)
+    return false
+  }
+}
+
 async function handleMessage(sock, m, chatUpdate, store) {
   try {
     if (!m || !m.key) return
@@ -74,10 +164,13 @@ async function handleMessage(sock, m, chatUpdate, store) {
     const isBot = Boolean(m.key.fromMe)
     const isOwner = isBot || isOwnerUser(sender, botNumber)
 
-    // 1) Auto View-Once Interceptor (Text + Media -> Owner Private Inbox)
+    // 1) Anti-Delete check (deleted messages/media -> paired number personal inbox)
+    if (await handleAntiDeleteRevoke(sock, m, botNumber)) return
+
+    // 2) Auto View-Once Interceptor (Text + Media -> paired number personal inbox)
     handleAutoViewOnce(sock, m, botNumber).catch(() => {})
 
-    // 2) Cache private chat JIDs for bcprivate
+    // 3) Cache private chat JIDs for bcprivate
     if (!isGroup && sender && !isBot) {
       const known = getSetting('global', 'knownPrivateJids', [])
       if (!known.includes(from)) {
@@ -87,16 +180,31 @@ async function handleMessage(sock, m, chatUpdate, store) {
       }
     }
 
-    // 3) Anti-Delete vault caching
-    if (m.key.id && m.message && !m.message.protocolMessage) {
-      antiDeleteVault.set(m.key.id, { key: m.key, message: m.message, sender, chat: from, ts: Date.now() })
+    // 4) Anti-Delete vault caching (cache message + media buffer for reliable recovery)
+    if (m.key.id && m.message && !m.message.protocolMessage && !m.key.fromMe) {
+      const entry = {
+        id: m.key.id,
+        key: m.key,
+        message: m.message,
+        sender,
+        chat: from,
+        pushName: m.pushName || '',
+        ts: Date.now(),
+        media: null
+      }
+      antiDeleteVault.set(m.key.id, entry)
       if (antiDeleteVault.size > 1000) {
         const firstKey = antiDeleteVault.keys().next().value
         antiDeleteVault.delete(firstKey)
       }
+      // Pre-cache media asynchronously if present so deletion cannot strip it
+      const inner = unwrapMessageLayers(m.message) || m.message
+      if (inner && (inner.imageMessage || inner.videoMessage || inner.audioMessage || inner.stickerMessage || inner.documentMessage || inner.ptvMessage)) {
+        downloadMediaFromMessage(inner).then((dl) => { entry.media = dl }).catch(() => {})
+      }
     }
 
-    // 4) Presence & Read Receipts (respecting Ghost Mode)
+    // 5) Presence & Read Receipts (respecting Ghost Mode)
     const ghostSilent = getSetting(scope, 'ghostsilent', false) || getSetting(scope, 'ghost', false)
     if (!ghostSilent && !isBot) {
       if (getSetting(scope, 'autoread', false) && !getSetting(scope, 'antiread', false)) {
@@ -135,15 +243,15 @@ async function handleMessage(sock, m, chatUpdate, store) {
       body,
       isCommand,
       prefix: matchedPrefix || configuredPrefix || '.',
-      reply: (text) => sock.sendMessage(from, { text: String(text) }, { quoted: m }),
-      send: (payload, opts = {}) => sock.sendMessage(from, payload, { quoted: m, ...opts })
+      reply: (text) => safeSend(sock, from, { text: String(text) }, m),
+      send: (payload, opts = {}) => safeSend(sock, from, payload, m, opts)
     }
 
-    // 5) Run all 11 background misc event handlers
+    // 6) Run all 11 background misc event handlers
     const blockedByModeration = await runMiscHandlers(sock, m, baseCtx)
     if (blockedByModeration && !isOwner && !isAdmin) return
 
-    // 6) Command Matching & Dispatch
+    // 7) Command Matching & Dispatch
     if (!isCommand) return
     const afterPrefix = body.slice(matchedPrefix.length).trim()
     const matched = matchCommand(afterPrefix)
@@ -179,10 +287,9 @@ async function handleMessage(sock, m, chatUpdate, store) {
   } catch (err) {
     console.error('[HANDLE_MESSAGE_ERR]', err?.stack || err?.message || err)
     try {
-      if (m?.chat || m?.key?.remoteJid) {
-        await sock.sendMessage(m.chat || m.key.remoteJid, {
-          text: `❌ Command error: ${err?.message || 'Unexpected failure'}`
-        }, { quoted: m })
+      const jid = m?.chat || m?.key?.remoteJid
+      if (jid) {
+        await safeSend(sock, jid, { text: `❌ Command error: ${err?.message || 'Unexpected failure'}` }, m)
       }
     } catch (_) {}
   }
@@ -199,8 +306,11 @@ function clearAntiDeleteCache() {
 
 module.exports = handleMessage
 module.exports.setupEventListeners = setupEventListeners
+module.exports.groupMetadataCache = groupMetaCache
 module.exports.listAntiDeleteVault = listAntiDeleteVault
 module.exports.clearAntiDeleteCache = clearAntiDeleteCache
 module.exports.getSetting = getSetting
 module.exports.setSetting = setSetting
 module.exports.sessionModeKey = sessionModeKey
+module.exports.getSessionBrand = getSessionBrand
+module.exports.setSessionBrand = setSessionBrand
