@@ -242,9 +242,19 @@ function getSessionBrandSafe(sessionId) {
 function setSessionBrandSafe(sessionId, patch) {
     const clean = normalizePhone(sessionId, sessionId);
     if (!clean) return getSessionBrandSafe(sessionId);
-    if (typeof global.setSessionBrand === 'function') {
-        return global.setSessionBrand(clean, patch);
-    }
+    try {
+        const coreMod = require('./lib/core');
+        if (coreMod) {
+            const sc = coreMod.sessionModeKey(clean);
+            if (patch?.name) coreMod.setSetting(sc, 'botName', patch.name);
+            if (patch?.ownerName) coreMod.setSetting(sc, 'ownerName', patch.ownerName);
+            if (typeof coreMod.setSessionBrand === 'function') {
+                coreMod.setSessionBrand(clean, patch);
+            }
+        }
+    } catch (_) {}
+    if (!global.sessionBrands || typeof global.sessionBrands !== 'object') global.sessionBrands = {};
+    global.sessionBrands[clean] = { ...(global.sessionBrands[clean] || {}), ...patch };
     const scope = `session:${clean}`;
     if (typeof global.setBotSetting === 'function') {
         const cur = (typeof global.getBotSetting === 'function' ? global.getBotSetting(scope, 'brand', {}) : {}) || {};
@@ -2044,7 +2054,10 @@ function getDashboardHtml() {
   </div>
 
   <div class="box">
-    <div class="section-title">📱 Concurrent Connected &amp; Pairing Sessions (<span id="sessionTableCount">0</span>)</div>
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;">
+      <div class="section-title" style="margin:0;">📱 Concurrent Connected &amp; Pairing Sessions (<span id="sessionTableCount">0</span>)</div>
+      <button class="btn btn-sm" onclick="reconnectAllOldSessions()">🔄 Reconnect Old Sessions</button>
+    </div>
     <div class="table-wrap">
       <table>
         <thead>
@@ -2112,6 +2125,7 @@ function getDashboardHtml() {
       <div class="sub">Total Active Commands: <b id="totalCmdCount">-</b> • Custom Added: <b id="customCmdCount">0</b></div>
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:8px;">
+      <button class="btn" onclick="reloadAllCommands()">🔄 Reset / Reload Commands</button>
       <button class="btn" onclick="toggleCmdBrowser()">📜 Browse All Commands</button>
       <button class="btn btn-emerald" onclick="openAddCmdModal()">➕ Add New Command</button>
     </div>
@@ -2422,6 +2436,26 @@ function genPair() {
       document.getElementById('pairCode').textContent = 'ERROR';
       if (st) { st.style.color = 'var(--rose)'; st.textContent = '❌ Network/API error: ' + (err.message || 'Check server logs'); }
     });
+}
+
+function reconnectAllOldSessions() {
+  fetch('/api/sessions/reconnect-all', { method: 'POST' })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      refresh();
+      alert(d && d.ok ? ('✅ Reconnecting ' + (d.count || 0) + ' old session(s)!') : ('❌ ' + (d && d.error || 'Failed')));
+    })
+    .catch(function() {});
+}
+
+function reloadAllCommands() {
+  fetch('/api/commands/reload', { method: 'POST' })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      loadCustomCommandsList();
+      alert(d && d.ok ? ('✅ Commands reloaded! Total: ' + (d.totalCommands || 0)) : ('❌ ' + (d && d.error || 'Reload failed')));
+    })
+    .catch(function() {});
 }
 
 function reconnectSession(sessionId) {
@@ -2754,6 +2788,38 @@ function startWebServer() {
                 }
             });
             return;
+        }
+        if (req.method === 'POST' && urlPath === '/api/sessions/reconnect-all') {
+            (async () => {
+                try {
+                    const storedIds = SessionManager.discoverStoredSessionIds();
+                    let count = 0;
+                    for (const sid of storedIds) {
+                        const sess = SessionManager.createSessionInstance(sid);
+                        if (sess && sess.connectionStatus !== 'open' && !sess.isStarting) {
+                            SessionManager.startSession(sess);
+                            count++;
+                        }
+                    }
+                    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    res.end(JSON.stringify({ ok: true, count, totalStored: storedIds.length }));
+                } catch (err) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ ok: false, error: err.message || 'Reconnect all failed' }));
+                }
+            })();
+            return;
+        }
+        if (req.method === 'POST' && urlPath === '/api/commands/reload') {
+            try {
+                const reg = require('./lib/registry');
+                const loaded = reg.loadCustomCommands();
+                res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                return res.end(JSON.stringify({ ok: true, reloadedCustom: loaded, totalCommands: reg.getTotalCommandNamesCount() }));
+            } catch (err) {
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ ok: false, error: err.message || 'Reload failed' }));
+            }
         }
         if (req.method === 'POST' && urlPath === '/api/sessions/reconnect') {
             let raw = '';
