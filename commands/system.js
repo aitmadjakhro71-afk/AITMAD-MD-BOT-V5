@@ -25,6 +25,61 @@ function formatUptime(ms) {
   return `${d}d ${h}h ${m}m ${s}s`
 }
 
+const SECTION_SHORTCUTS = {
+  system: 'systemmenu',
+  owner: 'ownermenu',
+  ghost: 'ghostmenu',
+  admin: 'adminmenu',
+  group: 'groupmenu',
+  ai: 'aimenu',
+  tools: 'toolsmenu',
+  toolkits: 'toolkitsmenu',
+  hack: 'hackmenu',
+  fonts: 'fontsmenu',
+  'whatsapp support': 'supportmenu',
+  download: 'downloadmenu',
+  settings: 'settingsmenu',
+  fun: 'funmenu',
+  girls: 'girlsmenu',
+  boys: 'boysmenu',
+  'anime gift': 'animemenu',
+  misc: 'miscmenu'
+}
+
+function formatCategorySection(cat, prefix) {
+  const list = getCommandsByCategory(cat)
+  const label = CATEGORY_LABELS[cat] || cat.toUpperCase()
+  return (
+    `╭───『 *${label}* (${list.length}) 』───╮\n` +
+    list.map((c) => `│ • ${prefix}${c.name}`).join('\n') +
+    `\n╰──────────────────────╯`
+  )
+}
+
+async function sendMenuMediaIfConfigured(ctx, text) {
+  const scope = sessionModeKey(ctx.botNumber)
+  const menuDp = getSetting(scope, 'menuDp', '')
+  const menuAudio = getSetting(scope, 'menuAudio', '')
+
+  if (menuDp) {
+    try {
+      const imgBuf = await fetchBuffer(menuDp)
+      await ctx.send({ image: imgBuf, caption: text })
+    } catch (_) {
+      await ctx.reply(text)
+    }
+  } else {
+    await ctx.reply(text)
+  }
+
+  if (menuAudio) {
+    try {
+      const audBuf = await fetchBuffer(menuAudio)
+      await ctx.send({ audio: audBuf, mimetype: 'audio/mpeg', ptt: false })
+    } catch (_) {}
+  }
+}
+
 registerCommand({
   name: ['alive', 'bot'],
   category: 'system',
@@ -44,16 +99,16 @@ registerCommand({
       `• *RAM:* ${memUsed} MB\n` +
       `• *Platform:* ${os.platform()} (${process.version})\n` +
       `• *Prefix:* \`${ctx.prefix}\`\n\n` +
-      `Type *${ctx.prefix}menu* to view all commands.`
+      `Type *${ctx.prefix}menu* to view all sections.`
     )
   }
 })
 
 registerCommand({
-  name: ['menu', 'help', 'allmenu'],
+  name: ['menu', 'help'],
   category: 'system',
-  description: 'Display all categorized bot commands',
-  usage: 'menu [category]',
+  description: 'Display separate category sections index or open a specific section',
+  usage: 'menu [section_name]',
   handler: async (ctx) => {
     const scope = sessionModeKey(ctx.botNumber)
     const botName = getSetting(scope, 'botName', 'AITMAD-MD BOT')
@@ -62,17 +117,11 @@ registerCommand({
     const categories = getCategories()
 
     if (filter) {
-      const matchedCat = categories.find((c) => c === filter || c.includes(filter))
+      const matchedCat = categories.find((c) => c === filter || c.includes(filter) || SECTION_SHORTCUTS[c] === filter)
       if (!matchedCat) {
-        return ctx.reply(`❌ Category *"${ctx.text}"* nahi mili.\nAvailable: ${categories.join(', ')}`)
+        return ctx.reply(`❌ Section *"${ctx.text}"* nahi mila.\nAvailable sections: ${categories.join(', ')}`)
       }
-      const list = getCommandsByCategory(matchedCat)
-      const label = CATEGORY_LABELS[matchedCat] || matchedCat.toUpperCase()
-      const text =
-        `╭───『 *${label}* 』───╮\n` +
-        list.map((c) => `│ • ${prefix}${c.name}`).join('\n') +
-        `\n╰──────────────────────╯\nTotal: *${list.length}* commands`
-      return ctx.reply(text)
+      return ctx.reply(formatCategorySection(matchedCat, prefix))
     }
 
     const total = getAllCommands().length
@@ -82,6 +131,9 @@ registerCommand({
       `   *Total Commands:* ${total}`,
       `   *Prefix:* ${prefix}  |  *Uptime:* ${formatUptime(Date.now() - BOT_START_TIME)}`,
       `╚══════════════════════════╝`,
+      ``,
+      `📂 *SEPARATE SECTIONS LIST:*`,
+      `Har category ka apna alag section hai — open karne ke liye uska command likhein:`,
       ``
     ]
 
@@ -89,34 +141,54 @@ registerCommand({
       const cmds = getCommandsByCategory(cat)
       if (!cmds.length) continue
       const label = CATEGORY_LABELS[cat] || cat.toUpperCase()
-      lines.push(`╭─『 *${label}* (${cmds.length}) 』`)
-      lines.push(`│ ${cmds.map((c) => `${prefix}${c.name}`).join(', ')}`)
-      lines.push(`╰─────────────────────`)
+      const shortcut = SECTION_SHORTCUTS[cat] || `menu ${cat}`
+      lines.push(`• *${label}* (${cmds.length}) → \`${prefix}${shortcut}\``)
     }
 
-    const menuText = lines.join('\n')
-    const menuDp = getSetting(scope, 'menuDp', '')
-    const menuAudio = getSetting(scope, 'menuAudio', '')
+    lines.push(``)
+    lines.push(`💡 *Tip:* \`${prefix}allmenu\` likhne par saare sections alag-alag messages me mil jayenge.`)
 
-    if (menuDp) {
-      try {
-        const imgBuf = await fetchBuffer(menuDp)
-        await ctx.send({ image: imgBuf, caption: menuText })
-      } catch (_) {
-        await ctx.reply(menuText)
-      }
-    } else {
-      await ctx.reply(menuText)
-    }
-
-    if (menuAudio) {
-      try {
-        const audBuf = await fetchBuffer(menuAudio)
-        await ctx.send({ audio: audBuf, mimetype: 'audio/mpeg', ptt: false })
-      } catch (_) {}
-    }
+    await sendMenuMediaIfConfigured(ctx, lines.join('\n'))
   }
 })
+
+registerCommand({
+  name: 'allmenu',
+  category: 'system',
+  description: 'Send all separate category sections cleanly',
+  usage: 'allmenu',
+  handler: async (ctx) => {
+    const prefix = ctx.prefix
+    const categories = getCategories()
+    // Group into safe WhatsApp message sizes (~3500 chars max per message)
+    let chunk = []
+    let len = 0
+    for (const cat of categories) {
+      const sec = formatCategorySection(cat, prefix)
+      if (len + sec.length > 3400 && chunk.length) {
+        await ctx.reply(chunk.join('\n\n'))
+        chunk = []
+        len = 0
+      }
+      chunk.push(sec)
+      len += sec.length + 2
+    }
+    if (chunk.length) await ctx.reply(chunk.join('\n\n'))
+  }
+})
+
+// Register dedicated separate section menu command for every category
+for (const [cat, shortcut] of Object.entries(SECTION_SHORTCUTS)) {
+  registerCommand({
+    name: shortcut,
+    category: 'system',
+    description: `Open the ${cat} section commands`,
+    usage: shortcut,
+    handler: async (ctx) => {
+      await ctx.reply(formatCategorySection(cat, ctx.prefix))
+    }
+  })
+}
 
 registerCommand({
   name: 'ping',
