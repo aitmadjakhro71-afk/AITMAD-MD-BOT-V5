@@ -1991,6 +1991,14 @@ function getDashboardHtml() {
   }
   .btn-dl:hover { background: rgba(56, 189, 248, 0.28); }
   .hidden { display: none !important; }
+  .cmd-fab-box { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; border-color: rgba(52, 211, 153, 0.35); }
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.82); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 9999; }
+  .modal-card { width: 100%; max-width: 720px; background: #0f172a; border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 18px; padding: 22px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65); max-height: 92vh; overflow-y: auto; }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .field-label { display: block; font-size: 12.5px; font-weight: 700; color: var(--sky); margin: 12px 0 6px; }
+  select, textarea { width: 100%; background: var(--glass-2); color: var(--ink); border: 1px solid var(--line); padding: 12px 14px; border-radius: 12px; font-size: 13.5px; }
+  textarea.code-area { min-height: 220px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; line-height: 1.5; resize: vertical; }
+  .custom-cmd-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--glass-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -2088,6 +2096,62 @@ function getDashboardHtml() {
 
     <div id="adVaultPanel" class="vault-grid hidden">
       <div class="sub">Abhi tak koi deleted message record nahi hua.</div>
+    </div>
+  </div>
+
+  <div class="box cmd-fab-box">
+    <div>
+      <div class="section-title" style="margin-bottom:4px;">🧩 Custom Commands Manager</div>
+      <div class="sub">Total Active Commands: <b id="totalCmdCount">-</b> • Custom Added: <b id="customCmdCount">0</b></div>
+    </div>
+    <button class="btn btn-emerald" onclick="openAddCmdModal()">➕ Add New Command</button>
+  </div>
+
+  <div id="customCmdsListBox" class="box hidden">
+    <div class="section-title">⚡ Saved Custom Commands</div>
+    <div id="customCmdsList"></div>
+  </div>
+</div>
+
+<div id="addCmdModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeAddCmdModal()">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3 style="margin:0;color:var(--emerald);">➕ Add New Command</h3>
+      <button class="btn btn-rose btn-sm" onclick="closeAddCmdModal()">✕ Close</button>
+    </div>
+    <div class="sub">Command name likhein (e.g. <code>.test</code> ya <code>test</code>) aur neeche command ka code paste karein. Save karte hi bot me foran active ho jayegi aur <code>.menu</code> me bhi show hogi.</div>
+
+    <label class="field-label" for="newCmdName">Command Name (with or without prefix)</label>
+    <input id="newCmdName" placeholder="e.g. .test or test" style="width:100%;" />
+
+    <div class="row" style="margin-top:8px;">
+      <div style="flex:1;min-width:180px;">
+        <label class="field-label" for="newCmdCat">Category</label>
+        <select id="newCmdCat">
+          <option value="custom">🧩 Custom Commands</option>
+          <option value="tools">🧰 Tools</option>
+          <option value="fun">🎮 Fun &amp; Games</option>
+          <option value="system">⚙️ System</option>
+          <option value="owner">👑 Owner</option>
+          <option value="group">👥 Group</option>
+          <option value="ai">🤖 AI</option>
+          <option value="islamic">🕌 Islamic</option>
+        </select>
+      </div>
+      <div style="flex:2;min-width:220px;">
+        <label class="field-label" for="newCmdDesc">Description (optional)</label>
+        <input id="newCmdDesc" placeholder="Short description for menu" style="width:100%;" />
+      </div>
+    </div>
+
+    <label class="field-label" for="newCmdCode">Command Code</label>
+    <textarea id="newCmdCode" class="code-area" placeholder="async (ctx) => {&#10;  await ctx.reply('Hello! My new command works!');&#10;}"></textarea>
+
+    <div id="addCmdStatus" class="sub" style="margin-top:10px;min-height:18px;"></div>
+
+    <div class="row" style="justify-content:flex-end;margin-top:14px;">
+      <button class="btn btn-rose" onclick="closeAddCmdModal()">Cancel</button>
+      <button id="saveNewCmdBtn" class="btn btn-emerald" onclick="saveNewCommand()">💾 Save &amp; Activate Command</button>
     </div>
   </div>
 </div>
@@ -2363,7 +2427,99 @@ function clearAllCache() {
     });
 }
 
+function openAddCmdModal() {
+  document.getElementById('addCmdStatus').textContent = '';
+  document.getElementById('addCmdModal').classList.remove('hidden');
+  document.getElementById('newCmdName').focus();
+}
+
+function closeAddCmdModal() {
+  document.getElementById('addCmdModal').classList.add('hidden');
+}
+
+function loadCustomCommandsList() {
+  fetch('/api/commands/list?_=' + Date.now())
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (!d || !d.ok) return;
+      document.getElementById('totalCmdCount').textContent = d.totalCommands || 0;
+      var list = Array.isArray(d.customCommands) ? d.customCommands : [];
+      document.getElementById('customCmdCount').textContent = list.length;
+      var box = document.getElementById('customCmdsListBox');
+      var container = document.getElementById('customCmdsList');
+      if (!list.length) {
+        box.classList.add('hidden');
+        container.innerHTML = '';
+        return;
+      }
+      box.classList.remove('hidden');
+      container.innerHTML = list.map(function(c) {
+        return '<div class="custom-cmd-item">' +
+          '<div>' +
+            '<b>.' + esc(c.name) + '</b> <span class="tag tag-type">' + esc(c.category || 'custom') + '</span>' +
+            '<div class="sub">' + esc(c.description || '') + '</div>' +
+          '</div>' +
+          '<button class="btn btn-rose btn-sm" onclick="deleteCustomCmd(\'' + esc(c.name) + '\')">🗑️ Delete</button>' +
+        '</div>';
+      }).join('');
+    })
+    .catch(function() {});
+}
+
+function saveNewCommand() {
+  var name = document.getElementById('newCmdName').value.trim();
+  var category = document.getElementById('newCmdCat').value;
+  var description = document.getElementById('newCmdDesc').value.trim();
+  var code = document.getElementById('newCmdCode').value;
+  var st = document.getElementById('addCmdStatus');
+  var btn = document.getElementById('saveNewCmdBtn');
+
+  if (!name) { st.style.color = 'var(--rose)'; st.textContent = '❌ Please enter a command name.'; return; }
+  if (!code.trim()) { st.style.color = 'var(--rose)'; st.textContent = '❌ Please paste the command code.'; return; }
+
+  btn.disabled = true;
+  st.style.color = 'var(--amber)';
+  st.textContent = '⏳ Compiling & activating command...';
+
+  fetch('/api/commands/add', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: name, category: category, description: description, code: code })
+  })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      btn.disabled = false;
+      if (d && d.ok) {
+        st.style.color = 'var(--emerald)';
+        st.textContent = '✅ Command .' + d.command.name + ' saved & active in bot and .menu!';
+        document.getElementById('newCmdName').value = '';
+        document.getElementById('newCmdDesc').value = '';
+        document.getElementById('newCmdCode').value = '';
+        loadCustomCommandsList();
+        setTimeout(closeAddCmdModal, 900);
+      } else {
+        st.style.color = 'var(--rose)';
+        st.textContent = '❌ ' + ((d && d.error) || 'Failed to save command');
+      }
+    })
+    .catch(function(err) {
+      btn.disabled = false;
+      st.style.color = 'var(--rose)';
+      st.textContent = '❌ Network error: ' + err.message;
+    });
+}
+
+function deleteCustomCmd(name) {
+  if (!confirm('Delete custom command .' + name + '?')) return;
+  fetch('/api/commands/delete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: name })
+  }).then(loadCustomCommandsList).catch(function() {});
+}
+
 refresh();
+loadCustomCommandsList();
 setInterval(refresh, 2500);
 </script>
 </body>
@@ -2526,6 +2682,67 @@ function startWebServer() {
                 } catch (err) {
                     res.writeHead(400, { 'Content-Type': 'application/json' });
                     res.end(JSON.stringify({ ok: false, error: err.message || 'Reconnect failed' }));
+                }
+            });
+            return;
+        }
+        if (req.method === 'GET' && urlPath === '/api/commands/list') {
+            try {
+                const reg = require('./lib/registry');
+                res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+                return res.end(JSON.stringify({
+                    ok: true,
+                    totalEntries: reg.getAllCommands().length,
+                    totalCommands: reg.getTotalCommandNamesCount(),
+                    customCommands: reg.listCustomCommands(),
+                    categories: reg.getCategories()
+                }));
+            } catch (err) {
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ ok: false, error: err.message || 'Failed to list commands' }));
+            }
+        }
+        if (req.method === 'POST' && urlPath === '/api/commands/add') {
+            let raw = '';
+            req.on('data', (c) => { raw += c; if (raw.length > 262144) req.destroy(); });
+            req.on('end', () => {
+                try {
+                    const body = raw ? JSON.parse(raw) : {};
+                    const reg = require('./lib/registry');
+                    const entry = reg.addCustomCommand({
+                        name: body.name,
+                        aliases: body.aliases || [],
+                        category: body.category || 'custom',
+                        description: body.description || '',
+                        code: body.code
+                    });
+                    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    res.end(JSON.stringify({
+                        ok: true,
+                        command: { name: entry.name, category: entry.category, description: entry.description },
+                        totalEntries: reg.getAllCommands().length,
+                        totalCommands: reg.getTotalCommandNamesCount()
+                    }));
+                } catch (err) {
+                    res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    res.end(JSON.stringify({ ok: false, error: err.message || 'Failed to add command' }));
+                }
+            });
+            return;
+        }
+        if (req.method === 'POST' && urlPath === '/api/commands/delete') {
+            let raw = '';
+            req.on('data', (c) => { raw += c; if (raw.length > 65536) req.destroy(); });
+            req.on('end', () => {
+                try {
+                    const body = raw ? JSON.parse(raw) : {};
+                    const reg = require('./lib/registry');
+                    const deleted = reg.deleteCustomCommand(body.name);
+                    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    res.end(JSON.stringify({ ok: true, deleted }));
+                } catch (err) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ ok: false, error: err.message || 'Failed to delete command' }));
                 }
             });
             return;

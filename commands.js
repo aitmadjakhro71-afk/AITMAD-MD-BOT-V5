@@ -23,7 +23,7 @@ const {
   unwrapMessageLayers,
   antiDeleteVault
 } = require('./lib/core')
-const { matchCommand } = require('./lib/registry')
+const { matchCommand, cmd, COMMANDS, loadCustomCommands } = require('./lib/registry')
 const { runMiscHandlers, setupEventListeners } = require('./handlers/misc')
 
 // Load all modular command categories (each in its own separate file/section)
@@ -44,6 +44,16 @@ require('./commands/fun')
 require('./commands/girls')
 require('./commands/boys')
 require('./commands/anime')
+require('./commands/islamic')
+require('./commands/channel_poll')
+require('./commands/legacy_core_owner')
+require('./commands/legacy_group')
+require('./commands/legacy_download')
+require('./commands/legacy_tools')
+require('./commands/legacy_fun_anime')
+
+// Load user-created custom commands saved from the Web Dashboard
+loadCustomCommands()
 
 function extractBodyText(m) {
   if (!m) return ''
@@ -314,3 +324,5 @@ module.exports.setSetting = setSetting
 module.exports.sessionModeKey = sessionModeKey
 module.exports.getSessionBrand = getSessionBrand
 module.exports.setSessionBrand = setSessionBrand
+module.exports.cmd = cmd
+module.exports.COMMANDS = COMMANDS
