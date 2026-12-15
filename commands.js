@@ -13,12 +13,13 @@ const {
   isOwnerUser,
   isGroupAdmin,
   handleAutoViewOnce,
+  unwrapMessageLayers,
   antiDeleteVault
 } = require('./lib/core')
 const { matchCommand } = require('./lib/registry')
 const { runMiscHandlers, setupEventListeners } = require('./handlers/misc')
 
-// Load all modular command categories
+// Load all modular command categories (each in its own separate file/section)
 require('./commands/system')
 require('./commands/owner')
 require('./commands/ghost')
@@ -39,9 +40,11 @@ require('./commands/anime')
 
 function extractBodyText(m) {
   if (!m) return ''
-  if (typeof m.text === 'string' && m.text) return m.text
-  if (typeof m.body === 'string' && m.body) return m.body
-  const msg = m.message || {}
+  if (typeof m.text === 'string' && m.text.trim()) return m.text
+  if (typeof m.body === 'string' && m.body.trim()) return m.body
+
+  // Unwrap ephemeralMessage, deviceSentMessage, editedMessage, viewOnceMessage, etc.
+  const msg = unwrapMessageLayers(m.message) || m.message || {}
   return (
     msg.conversation ||
     msg.extendedTextMessage?.text ||
@@ -60,6 +63,9 @@ async function handleMessage(sock, m, chatUpdate, store) {
     if (!m || !m.key) return
     const from = m.chat || m.key.remoteJid || ''
     if (!from || from === 'status@broadcast') return
+
+    // Ensure background event listeners are attached to this socket
+    setupEventListeners(sock)
 
     const botNumber = getBotNumber(sock)
     const scope = sessionModeKey(botNumber)
@@ -105,7 +111,7 @@ async function handleMessage(sock, m, chatUpdate, store) {
 
     const body = String(extractBodyText(m) || '').trim()
     const configuredPrefix = getSetting(scope, 'prefix', '.')
-    const allowedPrefixes = [configuredPrefix, '.', '!', '/'].filter(Boolean)
+    const allowedPrefixes = [...new Set([configuredPrefix, '.', '!', '/'].filter(Boolean))]
     const matchedPrefix = allowedPrefixes.find((p) => body.startsWith(p)) || ''
     const isCommand = Boolean(matchedPrefix)
 
