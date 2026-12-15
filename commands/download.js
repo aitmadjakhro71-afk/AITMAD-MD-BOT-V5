@@ -13,14 +13,21 @@ const {
 } = require('../lib/core')
 const { registerCommand } = require('../lib/registry')
 
+function extractYtId(url) {
+  const m = String(url || '').match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([A-Za-z0-9_-]{11})/)
+  return m ? m[1] : ''
+}
+
 async function searchYouTube(query) {
   const ytSearch = safeReq('yt-search', null)
   if (ytSearch) {
-    const r = await ytSearch(query)
-    if (r?.videos?.length) return r.videos
+    try {
+      const r = await ytSearch(query)
+      if (r?.videos?.length) return r.videos
+    } catch (_) {}
   }
-  // Keyless fallback via Piped / Invidious public search
-  const instances = ['https://pipedapi.kavin.rocks', 'https://api.piped.private.coffee']
+  // Keyless fallback via Piped public search
+  const instances = ['https://pipedapi.kavin.rocks', 'https://api.piped.private.coffee', 'https://pipedapi.in.projectsegfau.lt']
   for (const base of instances) {
     try {
       const d = await fetchJson(`${base}/search?q=${encodeURIComponent(query)}&filter=videos`, { timeout: 10000 })
@@ -28,7 +35,7 @@ async function searchYouTube(query) {
       if (items.length) {
         return items.map((v) => ({
           title: v.title,
-          url: `https://www.youtube.com${v.url}`,
+          url: v.url?.startsWith('http') ? v.url : `https://www.youtube.com${v.url}`,
           timestamp: v.duration ? `${Math.floor(v.duration / 60)}:${String(v.duration % 60).padStart(2, '0')}` : 'N/A',
           author: { name: v.uploaderName || 'YouTube' },
           views: v.views || 0
@@ -36,6 +43,22 @@ async function searchYouTube(query) {
       }
     } catch (_) {}
   }
+  // Direct YouTube HTML search scrape fallback (no API key needed)
+  try {
+    const htmlBuf = await fetchBuffer(`https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`, { timeout: 12000 })
+    const html = htmlBuf.toString('utf8')
+    const ids = [...html.matchAll(/"videoId":"([A-Za-z0-9_-]{11})"/g)].map((m) => m[1])
+    const uniqueIds = [...new Set(ids)].slice(0, 6)
+    if (uniqueIds.length) {
+      return uniqueIds.map((id) => ({
+        title: query,
+        url: `https://www.youtube.com/watch?v=${id}`,
+        timestamp: 'N/A',
+        author: { name: 'YouTube' },
+        views: 0
+      }))
+    }
+  } catch (_) {}
   return []
 }
 
@@ -56,6 +79,62 @@ async function ytdlpDownload(url, audioOnly = false) {
   throw new Error('yt-dlp failed')
 }
 
+async function resolvePublicYtApis(url, audioOnly = false) {
+  const enc = encodeURIComponent(url)
+  const apiUrls = audioOnly
+    ? [
+        `https://apis.davidcyriltech.my.id/download/ytmp3?url=${enc}`,
+        `https://api.siputzx.my.id/api/d/ytmp3?url=${enc}`,
+        `https://api.giftedtech.web.id/api/download/ytmp3?apikey=gifted&url=${enc}`,
+        `https://api.agatz.xyz/api/ytmp3?url=${enc}`,
+        `https://bk9.fun/download/youtube?url=${enc}`
+      ]
+    : [
+        `https://apis.davidcyriltech.my.id/download/ytmp4?url=${enc}`,
+        `https://api.siputzx.my.id/api/d/ytmp4?url=${enc}`,
+        `https://api.giftedtech.web.id/api/download/ytmp4?apikey=gifted&url=${enc}`,
+        `https://api.agatz.xyz/api/ytmp4?url=${enc}`,
+        `https://bk9.fun/download/youtube?url=${enc}`
+      ]
+
+  for (const ep of apiUrls) {
+    try {
+      const d = await fetchJson(ep, { timeout: 18000 })
+      const dlUrl =
+        d?.result?.download_url ||
+        d?.result?.url ||
+        d?.result?.dl_link ||
+        d?.data?.dl ||
+        d?.data?.url ||
+        d?.data?.downloadUrl ||
+        (audioOnly ? (d?.BK9?.audio || d?.result?.audio) : (d?.BK9?.video || d?.result?.video)) ||
+        d?.url ||
+        d?.download_url
+      if (dlUrl && /^https?:\/\//i.test(dlUrl)) {
+        const buf = await fetchBuffer(dlUrl, { timeout: 45000 })
+        if (buf && buf.length > 4000) return buf
+      }
+    } catch (_) {}
+  }
+
+  // Piped direct streams fallback
+  const vid = extractYtId(url)
+  if (vid) {
+    for (const base of ['https://pipedapi.kavin.rocks', 'https://api.piped.private.coffee']) {
+      try {
+        const s = await fetchJson(`${base}/streams/${vid}`, { timeout: 12000 })
+        const list = audioOnly ? (s?.audioStreams || []) : (s?.videoStreams || []).filter((v) => !v.videoOnly)
+        const stream = list[0]
+        if (stream?.url) {
+          const buf = await fetchBuffer(stream.url, { timeout: 45000 })
+          if (buf && buf.length > 4000) return buf
+        }
+      } catch (_) {}
+    }
+  }
+  return null
+}
+
 async function resolveCobalt(url, audioOnly = false) {
   const endpoints = ['https://api.cobalt.tools/', 'https://cobalt-api.kwiatekmiki.com/']
   for (const ep of endpoints) {
@@ -66,14 +145,17 @@ async function resolveCobalt(url, audioOnly = false) {
         { headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'User-Agent': DL_UA }, timeout: 18000 }
       )
       const dlUrl = res.data?.url || res.data?.picker?.[0]?.url
-      if (dlUrl) return await fetchBuffer(dlUrl, { timeout: 30000 })
+      if (dlUrl) {
+        const buf = await fetchBuffer(dlUrl, { timeout: 45000 })
+        if (buf && buf.length > 4000) return buf
+      }
     } catch (_) {}
   }
   return null
 }
 
 async function handleMediaDownload(ctx, audioOnly = false, label = 'Download') {
-  const q = (ctx.text || ctx.m.quoted?.text || '').trim()
+  const q = (ctx.text || ctx.m?.quoted?.text || '').trim()
   if (!q) return ctx.reply(`Usage: ${ctx.prefix}${ctx.cmdName} <url or search query>`)
 
   let targetUrl = /^https?:\/\//i.test(q) ? q : ''
@@ -85,13 +167,13 @@ async function handleMediaDownload(ctx, audioOnly = false, label = 'Download') {
     title = vids[0].title || q
   }
 
-  // Try yt-dlp first, then Cobalt
   let buf = null
   try { buf = await ytdlpDownload(targetUrl, audioOnly) } catch (_) {}
+  if (!buf) buf = await resolvePublicYtApis(targetUrl, audioOnly)
   if (!buf) buf = await resolveCobalt(targetUrl, audioOnly)
 
   if (!buf) {
-    return ctx.reply(`⚠️ *${label}:* ${title}\n🔗 ${targetUrl}\n_(Direct media stream unavailable on this host — install \`yt-dlp\` for full offline extraction.)_`)
+    return ctx.reply(`⚠️ *${label}:* ${title}\n🔗 ${targetUrl}\n_(Direct stream temporarily unavailable — link above.)_`)
   }
   if (audioOnly) {
     await ctx.send({ audio: buf, mimetype: 'audio/mpeg', ptt: false, fileName: `${title.slice(0, 40)}.mp3` })
@@ -300,3 +382,5 @@ registerCommand({
     await ctx.send({ image: buf, caption: '🌸 *Wallpaper*' })
   }
 })
+
+module.exports = { searchYouTube, handleMediaDownload }

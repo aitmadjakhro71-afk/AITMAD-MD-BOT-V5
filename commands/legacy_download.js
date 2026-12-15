@@ -12,6 +12,7 @@ const {
   parseOnOff
 } = require('../lib/core')
 const { cmd, COMMANDS } = require('../lib/registry')
+const { handleMediaDownload } = require('./download')
 
 async function handleGenericDownload(ctx, platform) {
   const query = String(ctx.text || '').trim()
@@ -35,8 +36,8 @@ async function handleGenericDownload(ctx, platform) {
   }
 }
 
-cmd(['mp3', 'ytmp3', 'play', 'audio', 'ytdl'], async (ctx) => handleGenericDownload(ctx, 'YouTube Audio'), { category: 'download' })
-cmd(['mp4', 'ytmp4', 'ytv', 'ytpost'], async (ctx) => handleGenericDownload(ctx, 'YouTube Video'), { category: 'download' })
+cmd(['mp3', 'ytmp3', 'play', 'audio', 'ytdl'], async (ctx) => handleMediaDownload(ctx, true, 'YouTube Audio'), { category: 'download' })
+cmd(['mp4', 'ytmp4', 'ytv', 'ytpost'], async (ctx) => handleMediaDownload(ctx, false, 'YouTube Video'), { category: 'download' })
 cmd(['tt', 'tiktokdl', 'tiktok1', 'tiktok2', 'tiktok3', 'ttdl', 'ttmp3', 'tiktoksearch', 'tiktoksearch2', 'tsticker'], async (ctx) => handleGenericDownload(ctx, 'TikTok'), { category: 'download' })
 cmd(['ig', 'instagramdl', 'igdl', 'igdl3', 'insta', 'igmp3'], async (ctx) => handleGenericDownload(ctx, 'Instagram'), { category: 'download' })
 cmd(['facebookdl', 'facebook', 'fbdl'], async (ctx) => handleGenericDownload(ctx, 'Facebook'), { category: 'download' })
