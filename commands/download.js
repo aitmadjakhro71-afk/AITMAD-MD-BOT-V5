@@ -1,0 +1,302 @@
+'use strict'
+
+const fs = require('fs')
+const axios = require('axios')
+const {
+  DL_UA,
+  dlTmpPath,
+  rmTmp,
+  runCmd,
+  fetchJson,
+  fetchBuffer,
+  safeReq
+} = require('../lib/core')
+const { registerCommand } = require('../lib/registry')
+
+async function searchYouTube(query) {
+  const ytSearch = safeReq('yt-search', null)
+  if (ytSearch) {
+    const r = await ytSearch(query)
+    if (r?.videos?.length) return r.videos
+  }
+  // Keyless fallback via Piped / Invidious public search
+  const instances = ['https://pipedapi.kavin.rocks', 'https://api.piped.private.coffee']
+  for (const base of instances) {
+    try {
+      const d = await fetchJson(`${base}/search?q=${encodeURIComponent(query)}&filter=videos`, { timeout: 10000 })
+      const items = d?.items || []
+      if (items.length) {
+        return items.map((v) => ({
+          title: v.title,
+          url: `https://www.youtube.com${v.url}`,
+          timestamp: v.duration ? `${Math.floor(v.duration / 60)}:${String(v.duration % 60).padStart(2, '0')}` : 'N/A',
+          author: { name: v.uploaderName || 'YouTube' },
+          views: v.views || 0
+        }))
+      }
+    } catch (_) {}
+  }
+  return []
+}
+
+async function ytdlpDownload(url, audioOnly = false) {
+  const ext = audioOnly ? 'mp3' : 'mp4'
+  const outP = dlTmpPath(ext)
+  try {
+    const args = audioOnly
+      ? ['-x', '--audio-format', 'mp3', '--no-playlist', '-o', outP, url]
+      : ['-f', 'best[ext=mp4][filesize<50M]/best[ext=mp4]/best', '--no-playlist', '-o', outP, url]
+    await runCmd('yt-dlp', args, 60000)
+    if (fs.existsSync(outP) && fs.statSync(outP).size > 500) {
+      return fs.readFileSync(outP)
+    }
+  } finally {
+    rmTmp(outP)
+  }
+  throw new Error('yt-dlp failed')
+}
+
+async function resolveCobalt(url, audioOnly = false) {
+  const endpoints = ['https://api.cobalt.tools/', 'https://cobalt-api.kwiatekmiki.com/']
+  for (const ep of endpoints) {
+    try {
+      const res = await axios.post(
+        ep,
+        { url, downloadMode: audioOnly ? 'audio' : 'auto', audioFormat: 'mp3', videoQuality: '720' },
+        { headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'User-Agent': DL_UA }, timeout: 18000 }
+      )
+      const dlUrl = res.data?.url || res.data?.picker?.[0]?.url
+      if (dlUrl) return await fetchBuffer(dlUrl, { timeout: 30000 })
+    } catch (_) {}
+  }
+  return null
+}
+
+async function handleMediaDownload(ctx, audioOnly = false, label = 'Download') {
+  const q = (ctx.text || ctx.m.quoted?.text || '').trim()
+  if (!q) return ctx.reply(`Usage: ${ctx.prefix}${ctx.cmdName} <url or search query>`)
+
+  let targetUrl = /^https?:\/\//i.test(q) ? q : ''
+  let title = q
+  if (!targetUrl) {
+    const vids = await searchYouTube(q)
+    if (!vids.length) return ctx.reply(`❌ "${q}" ke liye koi result nahi mila.`)
+    targetUrl = vids[0].url
+    title = vids[0].title || q
+  }
+
+  // Try yt-dlp first, then Cobalt
+  let buf = null
+  try { buf = await ytdlpDownload(targetUrl, audioOnly) } catch (_) {}
+  if (!buf) buf = await resolveCobalt(targetUrl, audioOnly)
+
+  if (!buf) {
+    return ctx.reply(`⚠️ *${label}:* ${title}\n🔗 ${targetUrl}\n_(Direct media stream unavailable on this host — install \`yt-dlp\` for full offline extraction.)_`)
+  }
+  if (audioOnly) {
+    await ctx.send({ audio: buf, mimetype: 'audio/mpeg', ptt: false, fileName: `${title.slice(0, 40)}.mp3` })
+  } else {
+    await ctx.send({ video: buf, caption: `🎬 *${title}*` })
+  }
+}
+
+registerCommand({ name: 'song', category: 'download', description: 'Search and download song as MP3', usage: 'song <name|url>', handler: (ctx) => handleMediaDownload(ctx, true, 'Song') })
+registerCommand({ name: 'naat', category: 'download', description: 'Search and download Naat Sharif as MP3', usage: 'naat <name>', handler: (ctx) => { if (ctx.text && !/naat/i.test(ctx.text)) ctx.text = `${ctx.text} naat`; return handleMediaDownload(ctx, true, 'Naat') } })
+registerCommand({ name: 'video', category: 'download', description: 'Search and download video (MP4)', usage: 'video <name|url>', handler: (ctx) => handleMediaDownload(ctx, false, 'Video') })
+registerCommand({ name: 'video1', category: 'download', description: 'Alternate video downloader', usage: 'video1 <name|url>', handler: (ctx) => handleMediaDownload(ctx, false, 'Video') })
+registerCommand({ name: 'drama', category: 'download', description: 'Search & fetch drama episode video/link', usage: 'drama <name>', handler: (ctx) => handleMediaDownload(ctx, false, 'Drama') })
+registerCommand({ name: 'cartoon', category: 'download', description: 'Search & fetch cartoon video/link', usage: 'cartoon <name>', handler: (ctx) => handleMediaDownload(ctx, false, 'Cartoon') })
+registerCommand({ name: 'movie', category: 'download', description: 'Search movie info & trailers', usage: 'movie <title>', handler: async (ctx) => {
+  if (!ctx.text) return ctx.reply(`Usage: ${ctx.prefix}movie <title>`)
+  try {
+    const d = await fetchJson(`https://api.tvmaze.com/singlesearch/shows?q=${encodeURIComponent(ctx.text)}`)
+    const summary = String(d.summary || '').replace(/<[^>]+>/g, '')
+    await ctx.reply(`🎬 *${d.name}*\n• *Rating:* ${d.rating?.average || 'N/A'}\n• *Genres:* ${(d.genres || []).join(', ')}\n• *Premiered:* ${d.premiered || 'N/A'}\n\n${summary.slice(0, 500)}`)
+  } catch (_) {
+    return handleMediaDownload(ctx, false, 'Movie Trailer')
+  }
+} })
+registerCommand({ name: 'moviedl', category: 'download', description: 'Search & download movie trailer/clip', usage: 'moviedl <title|url>', handler: (ctx) => handleMediaDownload(ctx, false, 'Movie') })
+
+registerCommand({
+  name: 'yts',
+  category: 'download',
+  description: 'Search YouTube videos',
+  usage: 'yts <query>',
+  handler: async (ctx) => {
+    if (!ctx.text) return ctx.reply(`Usage: ${ctx.prefix}yts <search query>`)
+    const vids = await searchYouTube(ctx.text)
+    if (!vids.length) return ctx.reply('❌ No YouTube results found.')
+    const out = vids.slice(0, 6).map((v, i) => `${i + 1}. *${v.title}*\n   ⏱️ ${v.timestamp} | 🔗 ${v.url}`).join('\n\n')
+    await ctx.reply(`🔎 *YouTube Search: ${ctx.text}*\n\n${out}`)
+  }
+})
+
+// TikTok Downloader (TikWM API)
+registerCommand({
+  name: 'tiktok',
+  category: 'download',
+  description: 'Download TikTok video without watermark',
+  usage: 'tiktok <url>',
+  handler: async (ctx) => {
+    const url = (ctx.text || '').trim()
+    if (!/tiktok\.com/i.test(url)) return ctx.reply(`Usage: ${ctx.prefix}tiktok <tiktok_url>`)
+    try {
+      const d = await fetchJson(`https://www.tikwm.com/api/?url=${encodeURIComponent(url)}`, { timeout: 15000 })
+      const vidUrl = d?.data?.play
+      if (!vidUrl) throw new Error('Video URL not found')
+      const buf = await fetchBuffer(vidUrl, { timeout: 25000 })
+      await ctx.send({ video: buf, caption: `🎵 *TikTok:* ${d.data.title || 'Downloaded'}` })
+    } catch (e) {
+      await ctx.reply(`❌ TikTok download failed: ${e.message}`)
+    }
+  }
+})
+
+// Instagram Downloaders
+async function handleInstagram(ctx) {
+  const url = (ctx.text || '').trim()
+  if (!/instagram\.com/i.test(url)) return ctx.reply(`Usage: ${ctx.prefix}${ctx.cmdName} <instagram_url>`)
+  return handleMediaDownload(ctx, false, 'Instagram')
+}
+registerCommand({ name: 'instagram', category: 'download', description: 'Download Instagram Reel/Post', usage: 'instagram <url>', handler: handleInstagram })
+registerCommand({ name: 'ig3', category: 'download', description: 'Instagram downloader v3', usage: 'ig3 <url>', handler: handleInstagram })
+registerCommand({ name: 'igdl2', category: 'download', description: 'Instagram downloader v2', usage: 'igdl2 <url>', handler: handleInstagram })
+registerCommand({ name: 'igdl4', category: 'download', description: 'Instagram downloader v4', usage: 'igdl4 <url>', handler: handleInstagram })
+
+registerCommand({ name: 'fb', category: 'download', description: 'Download Facebook video', usage: 'fb <url>', handler: (ctx) => { if (!/facebook\.com|fb\.watch/i.test(ctx.text || '')) return ctx.reply(`Usage: ${ctx.prefix}fb <facebook_url>`); return handleMediaDownload(ctx, false, 'Facebook') } })
+registerCommand({ name: 'twitter', category: 'download', description: 'Download Twitter/X video', usage: 'twitter <url>', handler: (ctx) => { if (!/twitter\.com|x\.com/i.test(ctx.text || '')) return ctx.reply(`Usage: ${ctx.prefix}twitter <x_url>`); return handleMediaDownload(ctx, false, 'Twitter/X') } })
+registerCommand({ name: 'capcut', category: 'download', description: 'Download CapCut template video', usage: 'capcut <url>', handler: (ctx) => { if (!/capcut\.com/i.test(ctx.text || '')) return ctx.reply(`Usage: ${ctx.prefix}capcut <capcut_url>`); return handleMediaDownload(ctx, false, 'CapCut') } })
+
+registerCommand({
+  name: 'spotify',
+  category: 'download',
+  description: 'Search & download Spotify track via YouTube audio match',
+  usage: 'spotify <song or spotify_url>',
+  handler: async (ctx) => {
+    if (!ctx.text) return ctx.reply(`Usage: ${ctx.prefix}spotify <song name or URL>`)
+    let query = ctx.text.trim()
+    if (/open\.spotify\.com/i.test(query)) {
+      try {
+        const html = await fetchJson(`https://open.spotify.com/oembed?url=${encodeURIComponent(query)}`)
+        if (html?.title) query = html.title
+      } catch (_) {}
+    }
+    ctx.text = query
+    return handleMediaDownload(ctx, true, 'Spotify Track')
+  }
+})
+
+// Pinterest
+async function handlePinterest(ctx, mode = 'img') {
+  const q = (ctx.text || '').trim()
+  if (!q) return ctx.reply(`Usage: ${ctx.prefix}${ctx.cmdName} <url or search query>`)
+  if (/pinterest\.com|pin\.it/i.test(q)) {
+    return handleMediaDownload(ctx, false, 'Pinterest')
+  }
+  try {
+    const buf = await fetchBuffer(`https://image.pollinations.ai/prompt/${encodeURIComponent(`pinterest aesthetic photography ${q}`)}?width=720&height=1080&nologo=true`, { timeout: 20000 })
+    await ctx.send({ image: buf, caption: `📌 *Pinterest (${mode}):* ${q}` })
+  } catch (e) {
+    await ctx.reply(`❌ Pinterest failed: ${e.message}`)
+  }
+}
+registerCommand({ name: 'pinterest', category: 'download', description: 'Download or search Pinterest media', usage: 'pinterest <url|query>', handler: (ctx) => handlePinterest(ctx, 'pin') })
+registerCommand({ name: 'pinterestimg', category: 'download', description: 'Fetch Pinterest image', usage: 'pinterestimg <url|query>', handler: (ctx) => handlePinterest(ctx, 'image') })
+registerCommand({ name: 'pinterestvid', category: 'download', description: 'Download Pinterest video', usage: 'pinterestvid <url>', handler: (ctx) => handlePinterest(ctx, 'video') })
+
+// APK & Aptoide
+async function handleApk(ctx) {
+  const q = (ctx.text || '').trim()
+  if (!q) return ctx.reply(`Usage: ${ctx.prefix}${ctx.cmdName} <app name>`)
+  try {
+    const d = await fetchJson(`https://ws75.aptoide.com/api/7/apps/search?query=${encodeURIComponent(q)}&limit=3`, { timeout: 12000 })
+    const app = d?.datalist?.list?.[0]
+    if (!app) return ctx.reply(`❌ "${q}" APK not found on Aptoide.`)
+    const dlUrl = app.file?.path_alt || app.file?.path
+    const sizeMb = app.size ? (app.size / 1024 / 1024).toFixed(1) : 'N/A'
+    await ctx.reply(
+      `📦 *APK Found: ${app.name}*\n` +
+      `• *Package:* ${app.package}\n` +
+      `• *Version:* ${app.file?.vername || 'N/A'}\n` +
+      `• *Size:* ${sizeMb} MB\n` +
+      `• *Download:* ${dlUrl || 'Unavailable'}`
+    )
+  } catch (e) {
+    await ctx.reply(`❌ APK search failed: ${e.message}`)
+  }
+}
+registerCommand({ name: 'apk', category: 'download', description: 'Search and get APK download info', usage: 'apk <app_name>', handler: handleApk })
+registerCommand({ name: 'aptoide', category: 'download', description: 'Search Aptoide store for Android apps', usage: 'aptoide <app_name>', handler: handleApk })
+
+registerCommand({
+  name: 'terabox',
+  category: 'download',
+  description: 'Extract Terabox share link metadata',
+  usage: 'terabox <terabox_url>',
+  handler: async (ctx) => {
+    const url = (ctx.text || '').trim()
+    if (!/terabox|1024tera/i.test(url)) return ctx.reply(`Usage: ${ctx.prefix}terabox <terabox_share_url>`)
+    await ctx.reply(`📦 *Terabox Link Detected:*\n🔗 ${url}\n\n_(Direct download mirror: open via browser or Terabox app if token-gated.)_`)
+  }
+})
+
+registerCommand({
+  name: 'tgpack',
+  category: 'download',
+  description: 'Fetch Telegram sticker pack info',
+  usage: 'tgpack <t.me/addstickers/...>',
+  handler: async (ctx) => {
+    const m = String(ctx.text || '').match(/addstickers\/([A-Za-z0-9_]+)/i)
+    if (!m) return ctx.reply(`Usage: ${ctx.prefix}tgpack https://t.me/addstickers/<pack_name>`)
+    await ctx.reply(`🎭 *Telegram Sticker Pack:* \`${m[1]}\`\n🔗 https://t.me/addstickers/${m[1]}`)
+  }
+})
+
+registerCommand({
+  name: 'novel',
+  category: 'download',
+  description: 'Search Urdu/English novels & books via OpenLibrary',
+  usage: 'novel <title>',
+  handler: async (ctx) => {
+    if (!ctx.text) return ctx.reply(`Usage: ${ctx.prefix}novel <book title>`)
+    const d = await fetchJson(`https://openlibrary.org/search.json?q=${encodeURIComponent(ctx.text)}&limit=4`, { timeout: 12000 })
+    const docs = d?.docs || []
+    if (!docs.length) return ctx.reply(`❌ No novel/book found for "${ctx.text}".`)
+    const out = docs.map((b, i) => `${i + 1}. *${b.title}* — _${(b.author_name || ['Unknown'])[0]}_ (${b.first_publish_year || 'N/A'})\n   🔗 https://openlibrary.org${b.key}`).join('\n\n')
+    await ctx.reply(`📚 *Novel / Book Search:*\n\n${out}`)
+  }
+})
+
+registerCommand({
+  name: 'web2zip',
+  category: 'download',
+  description: 'Fetch webpage HTML source and deliver as a downloadable .html/.zip package',
+  usage: 'web2zip <url>',
+  handler: async (ctx) => {
+    const url = (ctx.text || '').trim()
+    if (!/^https?:\/\//i.test(url)) return ctx.reply(`Usage: ${ctx.prefix}web2zip https://example.com`)
+    const html = await fetchBuffer(url, { timeout: 15000 })
+    const htmlP = dlTmpPath('html')
+    const zipP = dlTmpPath('zip')
+    fs.writeFileSync(htmlP, html)
+    try {
+      await runCmd('zip', ['-j', zipP, htmlP])
+      await ctx.send({ document: fs.readFileSync(zipP), mimetype: 'application/zip', fileName: 'website.zip', caption: `🌐 Archived: ${url}` })
+    } catch (_) {
+      await ctx.send({ document: html, mimetype: 'text/html', fileName: 'index.html', caption: `🌐 HTML Source: ${url}` })
+    } finally { rmTmp(htmlP); rmTmp(zipP) }
+  }
+})
+
+registerCommand({
+  name: 'xgirl',
+  category: 'download',
+  description: 'Fetch stylish SFW anime/aesthetic wallpaper',
+  usage: 'xgirl [theme]',
+  handler: async (ctx) => {
+    const d = await fetchJson('https://api.waifu.pics/sfw/waifu', { timeout: 10000 })
+    const buf = await fetchBuffer(d.url)
+    await ctx.send({ image: buf, caption: '🌸 *Wallpaper*' })
+  }
+})
