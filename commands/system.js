@@ -4,13 +4,16 @@ const os = require('os')
 const {
   BOT_START_TIME,
   getSetting,
+  getSessionBrand,
   sessionModeKey,
   norm,
   fetchBuffer
 } = require('../lib/core')
 const {
   registerCommand,
+  cmd,
   getAllCommands,
+  getTotalCommandNamesCount,
   getCommandsByCategory,
   getCategories,
   CATEGORY_LABELS
@@ -39,26 +42,52 @@ const SECTION_SHORTCUTS = {
   'whatsapp support': 'supportmenu',
   download: 'downloadmenu',
   settings: 'settingsmenu',
+  'channel & poll': 'channelmenu',
   fun: 'funmenu',
   girls: 'girlsmenu',
   boys: 'boysmenu',
   'anime gift': 'animemenu',
+  islamic: 'islamicmenu',
+  custom: 'custommenu',
   misc: 'miscmenu'
 }
 
 function formatCategorySection(cat, prefix) {
   const list = getCommandsByCategory(cat)
+  if (!list.length) return ''
   const label = CATEGORY_LABELS[cat] || cat.toUpperCase()
+  const totalTriggers = list.reduce((sum, c) => sum + c.allNames.length, 0)
+  const lines = list.map((c) => {
+    const namesStr = c.allNames.map((n) => `${prefix}${n}`).join(', ')
+    return `│ • ${namesStr}`
+  })
   return (
-    `╭───『 *${label}* (${list.length}) 』───╮\n` +
-    list.map((c) => `│ • ${prefix}${c.name}`).join('\n') +
-    `\n╰──────────────────────╯`
+    `╭───『 *${label}* (${list.length} | ${totalTriggers} cmds) 』───╮\n` +
+    lines.join('\n') +
+    `\n╰──────────────────────────────╯`
   )
+}
+
+function splitLongSection(sectionText, maxLen = 3600) {
+  if (sectionText.length <= maxLen) return [sectionText]
+  const lines = sectionText.split('\n')
+  const parts = []
+  let buf = ''
+  for (const line of lines) {
+    if (buf.length + line.length + 1 > maxLen && buf) {
+      parts.push(buf)
+      buf = line
+    } else {
+      buf = buf ? `${buf}\n${line}` : line
+    }
+  }
+  if (buf) parts.push(buf)
+  return parts
 }
 
 async function sendMenuMediaIfConfigured(ctx, text) {
   const scope = sessionModeKey(ctx.botNumber)
-  const menuDp = getSetting(scope, 'menuDp', '')
+  const menuDp = getSetting(scope, 'menuDp', '') || getSetting(scope, 'menuPic', '')
   const menuAudio = getSetting(scope, 'menuAudio', '')
 
   if (menuDp) {
@@ -80,6 +109,70 @@ async function sendMenuMediaIfConfigured(ctx, text) {
   }
 }
 
+async function sendFullMenu(ctx) {
+  const scope = sessionModeKey(ctx.botNumber)
+  const brand = getSessionBrand(ctx.botNumber)
+  const botName = getSetting(scope, 'botName', brand?.name || 'AITMAD-MD BOT')
+  const ownerName = getSetting(scope, 'ownerName', brand?.ownerName || 'Owner')
+  const prefix = ctx.prefix
+  const filter = String(ctx.text || '').trim().toLowerCase()
+  const categories = getCategories()
+
+  if (filter) {
+    const matchedCat = categories.find(
+      (c) => c === filter || c.includes(filter) || SECTION_SHORTCUTS[c] === filter
+    )
+    if (!matchedCat) {
+      return ctx.reply(
+        `❌ Section *"${ctx.text}"* nahi mila.\nAvailable sections: ${categories.join(', ')}`
+      )
+    }
+    const sec = formatCategorySection(matchedCat, prefix)
+    const parts = splitLongSection(sec, 3600)
+    for (const p of parts) await ctx.reply(p)
+    return
+  }
+
+  const totalEntries = getAllCommands().length
+  const totalNames = getTotalCommandNamesCount()
+  const memUsed = (process.memoryUsage().rss / 1024 / 1024).toFixed(1)
+
+  const header =
+    `╔══════════════════════════════╗\n` +
+    `   🤖 *${botName}*\n` +
+    `   👑 *Owner:* ${ownerName}\n` +
+    `   📊 *Total Commands:* ${totalNames} (${totalEntries} groups)\n` +
+    `   ⚡ *Prefix:* ${prefix}  |  *RAM:* ${memUsed} MB\n` +
+    `   ⏱️ *Uptime:* ${formatUptime(Date.now() - BOT_START_TIME)}\n` +
+    `╚══════════════════════════════╝\n\n` +
+    `📜 *COMPLETE COMMANDS & ALIASES MENU:*`
+
+  const chunks = []
+  let current = header
+
+  for (const cat of categories) {
+    const sec = formatCategorySection(cat, prefix)
+    if (!sec) continue
+    const secParts = splitLongSection(sec, 3500)
+    for (const part of secParts) {
+      if (current.length + part.length + 2 > 3700) {
+        chunks.push(current)
+        current = part
+      } else {
+        current = current ? `${current}\n\n${part}` : part
+      }
+    }
+  }
+  if (current) chunks.push(current)
+
+  if (chunks.length) {
+    await sendMenuMediaIfConfigured(ctx, chunks[0])
+    for (let i = 1; i < chunks.length; i++) {
+      await ctx.reply(chunks[i])
+    }
+  }
+}
+
 registerCommand({
   name: ['alive', 'bot'],
   category: 'system',
@@ -87,94 +180,30 @@ registerCommand({
   usage: 'alive',
   handler: async (ctx) => {
     const scope = sessionModeKey(ctx.botNumber)
-    const botName = getSetting(scope, 'botName', 'AITMAD-MD BOT')
+    const brand = getSessionBrand(ctx.botNumber)
+    const botName = getSetting(scope, 'botName', brand?.name || 'AITMAD-MD BOT')
     const uptime = formatUptime(Date.now() - BOT_START_TIME)
     const memUsed = (process.memoryUsage().rss / 1024 / 1024).toFixed(1)
-    const totalCmds = getAllCommands().length
+    const totalCmds = getTotalCommandNamesCount()
     await ctx.reply(
       `🤖 *${botName} IS ONLINE*\n\n` +
       `• *Status:* Active ✅\n` +
       `• *Uptime:* ${uptime}\n` +
-      `• *Commands:* ${totalCmds}\n` +
+      `• *Total Commands:* ${totalCmds}\n` +
       `• *RAM:* ${memUsed} MB\n` +
       `• *Platform:* ${os.platform()} (${process.version})\n` +
       `• *Prefix:* \`${ctx.prefix}\`\n\n` +
-      `Type *${ctx.prefix}menu* to view all sections.`
+      `Type *${ctx.prefix}menu* to view all commands.`
     )
   }
 })
 
 registerCommand({
-  name: ['menu', 'help'],
+  name: ['menu', 'help', 'allmenu', 'newmenu', 'renewedhelp'],
   category: 'system',
-  description: 'Display separate category sections index or open a specific section',
+  description: 'Display complete menu with all commands and aliases',
   usage: 'menu [section_name]',
-  handler: async (ctx) => {
-    const scope = sessionModeKey(ctx.botNumber)
-    const botName = getSetting(scope, 'botName', 'AITMAD-MD BOT')
-    const prefix = ctx.prefix
-    const filter = String(ctx.text || '').trim().toLowerCase()
-    const categories = getCategories()
-
-    if (filter) {
-      const matchedCat = categories.find((c) => c === filter || c.includes(filter) || SECTION_SHORTCUTS[c] === filter)
-      if (!matchedCat) {
-        return ctx.reply(`❌ Section *"${ctx.text}"* nahi mila.\nAvailable sections: ${categories.join(', ')}`)
-      }
-      return ctx.reply(formatCategorySection(matchedCat, prefix))
-    }
-
-    const total = getAllCommands().length
-    const lines = [
-      `╔══════════════════════════╗`,
-      `   *${botName}*`,
-      `   *Total Commands:* ${total}`,
-      `   *Prefix:* ${prefix}  |  *Uptime:* ${formatUptime(Date.now() - BOT_START_TIME)}`,
-      `╚══════════════════════════╝`,
-      ``,
-      `📂 *SEPARATE SECTIONS LIST:*`,
-      `Har category ka apna alag section hai — open karne ke liye uska command likhein:`,
-      ``
-    ]
-
-    for (const cat of categories) {
-      const cmds = getCommandsByCategory(cat)
-      if (!cmds.length) continue
-      const label = CATEGORY_LABELS[cat] || cat.toUpperCase()
-      const shortcut = SECTION_SHORTCUTS[cat] || `menu ${cat}`
-      lines.push(`• *${label}* (${cmds.length}) → \`${prefix}${shortcut}\``)
-    }
-
-    lines.push(``)
-    lines.push(`💡 *Tip:* \`${prefix}allmenu\` likhne par saare sections alag-alag messages me mil jayenge.`)
-
-    await sendMenuMediaIfConfigured(ctx, lines.join('\n'))
-  }
-})
-
-registerCommand({
-  name: 'allmenu',
-  category: 'system',
-  description: 'Send all separate category sections cleanly',
-  usage: 'allmenu',
-  handler: async (ctx) => {
-    const prefix = ctx.prefix
-    const categories = getCategories()
-    // Group into safe WhatsApp message sizes (~3500 chars max per message)
-    let chunk = []
-    let len = 0
-    for (const cat of categories) {
-      const sec = formatCategorySection(cat, prefix)
-      if (len + sec.length > 3400 && chunk.length) {
-        await ctx.reply(chunk.join('\n\n'))
-        chunk = []
-        len = 0
-      }
-      chunk.push(sec)
-      len += sec.length + 2
-    }
-    if (chunk.length) await ctx.reply(chunk.join('\n\n'))
-  }
+  handler: sendFullMenu
 })
 
 // Register dedicated separate section menu command for every category
@@ -185,7 +214,10 @@ for (const [cat, shortcut] of Object.entries(SECTION_SHORTCUTS)) {
     description: `Open the ${cat} section commands`,
     usage: shortcut,
     handler: async (ctx) => {
-      await ctx.reply(formatCategorySection(cat, ctx.prefix))
+      const sec = formatCategorySection(cat, ctx.prefix)
+      if (!sec) return ctx.reply(`ℹ️ *${cat}* section abhi khali hai.`)
+      const parts = splitLongSection(sec, 3600)
+      for (const p of parts) await ctx.reply(p)
     }
   })
 }
