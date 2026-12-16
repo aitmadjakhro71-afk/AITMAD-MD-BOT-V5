@@ -289,8 +289,8 @@ cmd(['say', 'speak'], async (ctx) => {
   const text = String(ctx.text || '').trim()
   if (!text) return ctx.reply(`Usage: ${ctx.prefix}${ctx.cmdName} <text>`)
   try {
-    const audio = await synthesizeTtsAudio(text)
-    await ctx.send({ audio, mimetype: 'audio/ogg; codecs=opus', ptt: true })
+    const { buffer, mimetype, ptt } = await synthesizeTtsAudio(text)
+    await ctx.send({ audio: buffer, mimetype, ptt })
   } catch (e) {
     await ctx.reply(`❌ TTS error: ${e.message}`)
   }

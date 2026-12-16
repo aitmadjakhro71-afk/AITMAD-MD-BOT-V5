@@ -62,8 +62,8 @@ cmd(['tovn', 'topptt'], async (ctx) => {
   const dl = await downloadMediaFromMessage(targetMsg).catch(() => null)
   if (!dl?.buffer) return ctx.reply('❌ Kisi audio ya video par reply karein!')
   try {
-    const ptt = await convertAudioToOpusPtt(dl.buffer, dl.mediaType === 'video' ? 'mp4' : 'mp3')
-    await ctx.send({ audio: ptt, mimetype: 'audio/ogg; codecs=opus', ptt: true })
+    const pttRes = await convertAudioToOpusPtt(dl.buffer, dl.mediaType === 'video' ? 'mp4' : 'mp3')
+    await ctx.send({ audio: pttRes.buffer, mimetype: pttRes.mimetype, ptt: pttRes.ptt })
   } catch (e) {
     await ctx.reply(`❌ Voice note error: ${e.message}`)
   }

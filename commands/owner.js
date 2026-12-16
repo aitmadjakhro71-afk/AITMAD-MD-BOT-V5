@@ -976,11 +976,25 @@ registerCommand({
   name: 'reload',
   category: 'owner',
   ownerOnly: true,
-  description: 'Reload runtime settings & caches',
+  description: 'Reload all command modules, custom commands, settings & caches',
   usage: 'reload',
   handler: async (ctx) => {
     if (!(await needOwner(ctx))) return
-    await ctx.reply('♻️ Modules & settings reloaded!')
+    try {
+      const reg = require('../lib/registry')
+      const info = reg.reloadAllCommandModules()
+      await ctx.reply(
+        `♻️ *Modules & Commands Reloaded!*
+` +
+        `• *Command Modules:* ${info.reloadedModules}
+` +
+        `• *Custom Commands:* ${info.reloadedCustom}
+` +
+        `• *Total Active Commands:* ${info.totalCommands}`
+      )
+    } catch (err) {
+      await ctx.reply(`❌ Reload failed: ${err?.message || err}`)
+    }
   }
 })
 
