@@ -2127,6 +2127,7 @@ function getDashboardHtml() {
     <div style="display:flex;flex-wrap:wrap;gap:8px;">
       <button class="btn" onclick="reloadAllCommands()">🔄 Reset / Reload Commands</button>
       <button class="btn" onclick="toggleCmdBrowser()">📜 Browse All Commands</button>
+      <button class="btn" onclick="openEditFileModal()">📝 Edit Code / File</button>
       <button class="btn btn-emerald" onclick="openAddCmdModal()">➕ Add New Command</button>
     </div>
   </div>
@@ -2184,6 +2185,34 @@ function getDashboardHtml() {
     <div class="row" style="justify-content:flex-end;margin-top:14px;">
       <button class="btn btn-rose" onclick="closeAddCmdModal()">Cancel</button>
       <button id="saveNewCmdBtn" class="btn btn-emerald" onclick="saveNewCommand()">💾 Save &amp; Activate Command</button>
+    </div>
+  </div>
+</div>
+
+<div id="editFileModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeEditFileModal()">
+  <div class="modal-card" style="max-width:780px;">
+    <div class="modal-head">
+      <h3 style="margin:0;color:var(--accent);">📝 Live Code / Command File Editor</h3>
+      <button class="btn btn-rose btn-sm" onclick="closeEditFileModal()">✕ Close</button>
+    </div>
+    <div class="sub">Kisi bhi command ya code file (jaise <code>commands/bug.js</code>, <code>commands/ghost.js</code>, waghera) ko select karke edit karein. Save karne par syntax check hokar foran live reload ho jayegi.</div>
+
+    <div class="row" style="margin-top:8px;align-items:flex-end;">
+      <div style="flex:1;min-width:240px;">
+        <label class="field-label" for="editFileSelect">Select File</label>
+        <select id="editFileSelect" onchange="loadSelectedFile()" style="width:100%;"></select>
+      </div>
+      <button class="btn" onclick="loadSelectedFile()">🔄 Load File</button>
+    </div>
+
+    <label class="field-label" for="editFileCode">File Source Code</label>
+    <textarea id="editFileCode" class="code-area" style="min-height:320px;font-family:monospace;"></textarea>
+
+    <div id="editFileStatus" class="sub" style="margin-top:10px;min-height:18px;"></div>
+
+    <div class="row" style="justify-content:flex-end;margin-top:14px;">
+      <button class="btn btn-rose" onclick="closeEditFileModal()">Cancel</button>
+      <button id="saveEditFileBtn" class="btn btn-emerald" onclick="saveEditedFile()">💾 Save &amp; Hot-Reload File</button>
     </div>
   </div>
 </div>
@@ -2537,6 +2566,7 @@ function loadCustomCommandsList() {
         container.innerHTML = '';
         return;
       }
+      window.__cachedCustomCmds = list;
       box.classList.remove('hidden');
       container.innerHTML = list.map(function(c) {
         return '<div class="custom-cmd-item">' +
@@ -2544,7 +2574,10 @@ function loadCustomCommandsList() {
             '<b>.' + esc(c.name) + '</b> <span class="tag tag-type">' + esc(c.category || 'custom') + '</span>' +
             '<div class="sub">' + esc(c.description || '') + '</div>' +
           '</div>' +
-          '<button class="btn btn-rose btn-sm" onclick="deleteCustomCmd(\\'' + esc(c.name) + '\\')">🗑️ Delete</button>' +
+          '<div style="display:flex;gap:6px;">' +
+            '<button class="btn btn-sm" onclick="editCustomCmd(\\'' + esc(c.name) + '\\')">✏️ Edit</button>' +
+            '<button class="btn btn-rose btn-sm" onclick="deleteCustomCmd(\\'' + esc(c.name) + '\\')">🗑️ Delete</button>' +
+          '</div>' +
         '</div>';
       }).join('');
     })
@@ -2601,6 +2634,98 @@ function deleteCustomCmd(name) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: name })
   }).then(loadCustomCommandsList).catch(function() {});
+}
+
+function editCustomCmd(name) {
+  var list = window.__cachedCustomCmds || [];
+  var item = list.find(function(c) { return c.name === name; });
+  if (!item) return;
+  document.getElementById('newCmdName').value = item.name || '';
+  document.getElementById('newCmdCat').value = item.category || 'custom';
+  document.getElementById('newCmdDesc').value = item.description || '';
+  document.getElementById('newCmdCode').value = item.code || '';
+  document.getElementById('addCmdStatus').textContent = '';
+  document.getElementById('addCmdModal').classList.remove('hidden');
+}
+
+function openEditFileModal() {
+  document.getElementById('editFileStatus').textContent = '';
+  document.getElementById('editFileModal').classList.remove('hidden');
+  fetch('/api/files/list?_=' + Date.now())
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (!d || !d.ok) return;
+      var sel = document.getElementById('editFileSelect');
+      var prev = sel.value;
+      sel.innerHTML = (d.files || []).map(function(f) {
+        return '<option value="' + esc(f) + '">' + esc(f) + '</option>';
+      }).join('');
+      if (prev && (d.files || []).indexOf(prev) !== -1) sel.value = prev;
+      else if ((d.files || []).indexOf('commands/bug.js') !== -1) sel.value = 'commands/bug.js';
+      loadSelectedFile();
+    })
+    .catch(function() {});
+}
+
+function closeEditFileModal() {
+  document.getElementById('editFileModal').classList.add('hidden');
+}
+
+function loadSelectedFile() {
+  var file = document.getElementById('editFileSelect').value;
+  var st = document.getElementById('editFileStatus');
+  if (!file) return;
+  st.style.color = 'var(--amber)';
+  st.textContent = '⏳ Loading ' + file + '...';
+  fetch('/api/files/read?file=' + encodeURIComponent(file) + '&_=' + Date.now())
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (d && d.ok) {
+        document.getElementById('editFileCode').value = d.content || '';
+        st.style.color = 'var(--muted)';
+        st.textContent = 'Loaded ' + file + ' (' + (d.content || '').length + ' chars)';
+      } else {
+        st.style.color = 'var(--rose)';
+        st.textContent = '❌ ' + ((d && d.error) || 'Failed to load file');
+      }
+    })
+    .catch(function(err) {
+      st.style.color = 'var(--rose)';
+      st.textContent = '❌ ' + err.message;
+    });
+}
+
+function saveEditedFile() {
+  var file = document.getElementById('editFileSelect').value;
+  var content = document.getElementById('editFileCode').value;
+  var st = document.getElementById('editFileStatus');
+  var btn = document.getElementById('saveEditFileBtn');
+  if (!file) return;
+  btn.disabled = true;
+  st.style.color = 'var(--amber)';
+  st.textContent = '⏳ Validating syntax, saving & hot-reloading...';
+  fetch('/api/files/save', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ file: file, content: content })
+  })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      btn.disabled = false;
+      if (d && d.ok) {
+        st.style.color = 'var(--emerald)';
+        st.textContent = '✅ Saved ' + file + ' & reloaded ' + (d.reloadedModules || 0) + ' modules (' + (d.totalCommands || 0) + ' commands)!';
+        loadCustomCommandsList();
+      } else {
+        st.style.color = 'var(--rose)';
+        st.textContent = '❌ ' + ((d && d.error) || 'Failed to save file');
+      }
+    })
+    .catch(function(err) {
+      btn.disabled = false;
+      st.style.color = 'var(--rose)';
+      st.textContent = '❌ Network error: ' + err.message;
+    });
 }
 
 refresh();
@@ -2813,13 +2938,51 @@ function startWebServer() {
         if (req.method === 'POST' && urlPath === '/api/commands/reload') {
             try {
                 const reg = require('./lib/registry');
-                const loaded = reg.loadCustomCommands();
+                const info = reg.reloadAllCommandModules();
                 res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-                return res.end(JSON.stringify({ ok: true, reloadedCustom: loaded, totalCommands: reg.getTotalCommandNamesCount() }));
+                return res.end(JSON.stringify({ ok: true, ...info }));
             } catch (err) {
                 res.writeHead(500, { 'Content-Type': 'application/json' });
                 return res.end(JSON.stringify({ ok: false, error: err.message || 'Reload failed' }));
             }
+        }
+        if (req.method === 'GET' && urlPath === '/api/files/list') {
+            try {
+                const reg = require('./lib/registry');
+                res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                return res.end(JSON.stringify({ ok: true, files: reg.listEditableFiles() }));
+            } catch (err) {
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ ok: false, error: err.message || 'Failed to list files' }));
+            }
+        }
+        if (req.method === 'GET' && urlPath === '/api/files/read') {
+            try {
+                const reg = require('./lib/registry');
+                const data = reg.readEditableFile(searchParams.get('file') || '');
+                res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                return res.end(JSON.stringify({ ok: true, ...data }));
+            } catch (err) {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ ok: false, error: err.message || 'Failed to read file' }));
+            }
+        }
+        if (req.method === 'POST' && urlPath === '/api/files/save') {
+            let raw = '';
+            req.on('data', (c) => { raw += c; if (raw.length > 1048576) req.destroy(); });
+            req.on('end', () => {
+                try {
+                    const body = raw ? JSON.parse(raw) : {};
+                    const reg = require('./lib/registry');
+                    const result = reg.saveEditableFile(body.file, body.content);
+                    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    res.end(JSON.stringify(result));
+                } catch (err) {
+                    res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    res.end(JSON.stringify({ ok: false, error: err.message || 'Failed to save file' }));
+                }
+            });
+            return;
         }
         if (req.method === 'POST' && urlPath === '/api/sessions/reconnect') {
             let raw = '';
