@@ -52,37 +52,63 @@ const SECTION_SHORTCUTS = {
   misc: 'miscmenu'
 }
 
+const SPECIAL_LETTERS_MAP = {
+  A: '𝐀', B: '𝐁', C: '𝐂', D: '𝐃', E: '𝐄', F: '𝐅', G: '𝐆', H: '𝐇', I: '𝐈',
+  J: '𝐉', K: '𝐊', L: '𝐋', M: '𝐌', N: '𝐍', O: '𝐎', P: '𝐏', Q: '𝐐', R: '𝐑',
+  S: '𝐒', T: '𝐓', U: '𝐔', V: '𝐕', W: '𝐖', X: '𝐗', Y: '𝐘', Z: '𝐙',
+  a: '𝐚', b: '𝐛', c: '𝐜', d: '𝐝', e: '𝐞', f: '𝐟', g: '𝐠', h: '𝐡', i: '𝐢',
+  j: '𝐣', k: '𝐤', l: '𝐥', m: '𝐦', n: '𝐧', o: '𝐨', p: '𝐩', q: '𝐪', r: '𝐫',
+  s: '𝐬', t: '𝐭', u: '𝐮', v: '𝐯', w: '𝐰', x: '𝐱', y: '𝐲', z: '𝐳',
+  0: '𝟎', 1: '𝟏', 2: '𝟐', 3: '𝟑', 4: '𝟒', 5: '𝟓', 6: '𝟔', 7: '𝟕', 8: '𝟖', 9: '𝟗'
+}
+
+const SMALL_CAPS_MAP = {
+  a: 'ᴀ', b: 'ʙ', c: 'ᴄ', d: 'ᴅ', e: 'ᴇ', f: 'ғ', g: 'ɢ', h: 'ʜ', i: 'ɪ',
+  j: 'ᴊ', k: 'ᴋ', l: 'ʟ', m: 'ᴍ', n: 'ɴ', o: 'ᴏ', p: 'ᴘ', q: 'ǫ', r: 'ʀ',
+  s: 's', t: 'ᴛ', u: 'ᴜ', v: 'ᴠ', w: 'ᴡ', x: 'x', y: 'ʏ', z: 'ᴢ'
+}
+
+function toSpecialLetters(input) {
+  return String(input || '').split('').map((ch) => SPECIAL_LETTERS_MAP[ch] || ch).join('')
+}
+
+function toSmallCaps(input) {
+  return String(input || '').toLowerCase().split('').map((ch) => SMALL_CAPS_MAP[ch] || ch).join('')
+}
+
 function formatCategorySection(cat, prefix) {
   const list = getCommandsByCategory(cat)
   if (!list.length) return ''
-  const label = CATEGORY_LABELS[cat] || cat.toUpperCase()
+  const rawLabel = CATEGORY_LABELS[cat] || cat.toUpperCase()
+  const styledLabel = toSpecialLetters(rawLabel)
   const totalTriggers = list.reduce((sum, c) => sum + c.allNames.length, 0)
-  const lines = list.map((c) => {
+  const items = list.map((c) => {
     const namesStr = c.allNames.map((n) => `${prefix}${n}`).join(', ')
-    return `│ • ${namesStr}`
+    return `  ◈ ${namesStr}`
   })
   return (
-    `╭───『 *${label}* (${list.length} | ${totalTriggers} cmds) 』───╮\n` +
-    lines.join('\n') +
-    `\n╰──────────────────────────────╯`
+    `┏━━✦ ${styledLabel} 〔${toSpecialLetters(list.length)}/${toSpecialLetters(totalTriggers)}〕\n` +
+    items.join('\n') +
+    `\n┗━━━━━━━━━━━━━━━━━━✦`
   )
 }
 
-function splitLongSection(sectionText, maxLen = 3600) {
-  if (sectionText.length <= maxLen) return [sectionText]
-  const lines = sectionText.split('\n')
-  const parts = []
-  let buf = ''
-  for (const line of lines) {
-    if (buf.length + line.length + 1 > maxLen && buf) {
-      parts.push(buf)
-      buf = line
-    } else {
-      buf = buf ? `${buf}\n${line}` : line
-    }
-  }
-  if (buf) parts.push(buf)
-  return parts
+function formatCompactCategorySection(cat, prefix) {
+  const list = getCommandsByCategory(cat)
+  if (!list.length) return ''
+  const rawLabel = CATEGORY_LABELS[cat] || cat.toUpperCase()
+  const styledLabel = toSpecialLetters(rawLabel)
+  const totalTriggers = list.reduce((sum, c) => sum + c.allNames.length, 0)
+  const line = list.map((c) => `${prefix}${c.name}`).join(' • ')
+  return (
+    `┏━━✦ ${styledLabel} 〔${toSpecialLetters(totalTriggers)}〕\n` +
+    `┃ ${line}\n` +
+    `┗━━━━━━━━━━━━━━━━━━✦`
+  )
+}
+
+function splitLongSection(sectionText) {
+  return [sectionText]
 }
 
 async function sendMenuMediaIfConfigured(ctx, text) {
@@ -124,53 +150,44 @@ async function sendFullMenu(ctx) {
     )
     if (!matchedCat) {
       return ctx.reply(
-        `❌ Section *"${ctx.text}"* nahi mila.\nAvailable sections: ${categories.join(', ')}`
+        `❌ ${toSpecialLetters('Section')} *"${ctx.text}"* ${toSmallCaps('nahi mila')}.\n${toSpecialLetters('Available:')} ${categories.join(', ')}`
       )
     }
     const sec = formatCategorySection(matchedCat, prefix)
-    const parts = splitLongSection(sec, 3600)
-    for (const p of parts) await ctx.reply(p)
-    return
+    return ctx.reply(sec)
   }
 
   const totalEntries = getAllCommands().length
   const totalNames = getTotalCommandNamesCount()
   const memUsed = (process.memoryUsage().rss / 1024 / 1024).toFixed(1)
+  const uptimeText = formatUptime(Date.now() - BOT_START_TIME)
 
   const header =
-    `╔══════════════════════════════╗\n` +
-    `   🤖 *${botName}*\n` +
-    `   👑 *Owner:* ${ownerName}\n` +
-    `   📊 *Total Commands:* ${totalNames} (${totalEntries} groups)\n` +
-    `   ⚡ *Prefix:* ${prefix}  |  *RAM:* ${memUsed} MB\n` +
-    `   ⏱️ *Uptime:* ${formatUptime(Date.now() - BOT_START_TIME)}\n` +
-    `╚══════════════════════════════╝\n\n` +
-    `📜 *COMPLETE COMMANDS & ALIASES MENU:*`
+    `◈━━━━━━━━━━✦━━━━━━━━━━◈\n` +
+    `   ⚡ ${toSpecialLetters(botName)}\n` +
+    `◈━━━━━━━━━━✦━━━━━━━━━━◈\n` +
+    `  ▸ ${toSmallCaps('owner')} : ${toSpecialLetters(ownerName)}\n` +
+    `  ▸ ${toSmallCaps('prefix')} : ${toSpecialLetters(prefix)}\n` +
+    `  ▸ ${toSmallCaps('commands')} : ${toSpecialLetters(totalNames)} (${toSpecialLetters(totalEntries)} ${toSmallCaps('groups')})\n` +
+    `  ▸ ${toSmallCaps('ram')} : ${toSpecialLetters(memUsed)} ᴍʙ\n` +
+    `  ▸ ${toSmallCaps('uptime')} : ${toSpecialLetters(uptimeText)}\n` +
+    `◈━━━━━━━━━━✦━━━━━━━━━━◈\n` +
+    `  ✦ ${toSpecialLetters('ALL COMMANDS MENU')} ✦`;
 
-  const chunks = []
-  let current = header
-
+  const sections = []
   for (const cat of categories) {
-    const sec = formatCategorySection(cat, prefix)
-    if (!sec) continue
-    const secParts = splitLongSection(sec, 3500)
-    for (const part of secParts) {
-      if (current.length + part.length + 2 > 3700) {
-        chunks.push(current)
-        current = part
-      } else {
-        current = current ? `${current}\n\n${part}` : part
-      }
-    }
+    const sec = formatCompactCategorySection(cat, prefix)
+    if (sec) sections.push(sec)
   }
-  if (current) chunks.push(current)
 
-  if (chunks.length) {
-    await sendMenuMediaIfConfigured(ctx, chunks[0])
-    for (let i = 1; i < chunks.length; i++) {
-      await ctx.reply(chunks[i])
-    }
-  }
+  const footer =
+    `◈━━━━━━━━━━✦━━━━━━━━━━◈\n` +
+    `  ${toSmallCaps('type')} ${prefix}menu <section> ${toSmallCaps('for aliases')}\n` +
+    `  ⚡ ${toSpecialLetters(botName)}\n` +
+    `◈━━━━━━━━━━✦━━━━━━━━━━◈`;
+
+  const fullSingleMessage = `${header}\n\n${sections.join('\n\n')}\n\n${footer}`
+  await sendMenuMediaIfConfigured(ctx, fullSingleMessage)
 }
 
 registerCommand({
