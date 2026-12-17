@@ -464,7 +464,11 @@ loadBotStats();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function logErr(tag, err) {
-    console.error(`[${tag}]`, err?.message || err);
+    if (err && (tag === 'UNCAUGHT_EXCEPTION' || tag === 'WEB-SERVER' || err.name === 'SyntaxError')) {
+        console.error(`[${tag}]`, err.stack || err.message || err);
+    } else {
+        console.error(`[${tag}]`, err?.message || err);
+    }
 }
 
 function normalizePhone(raw, fallback = '') {
@@ -1935,24 +1939,40 @@ function normalizeMessage(lib, rawMsg, sock = null, sessionCache = null) {
 // WEB SYSTEM LOADER (UI & Code Updater moved to ./web/index.js)
 // =====================================================================
 function startWebServer() {
-    const webSystem = require('./web/index.js');
-    return webSystem.startWebServer({
-        BOT_TITLE,
-        OWNER_NAME,
-        WEB_PORT,
-        BOT_START_TIME,
-        VV_MEDIA_DIR,
-        ANTIDELETE_MEDIA_DIR,
-        STATUS_MEDIA_DIR,
-        SessionManager,
-        getBaileysPkg: () => BAILEYS_PKG,
-        getSessionBrandSafe,
-        getCombinedStatsPayload,
-        clearGlobalSessionCaches,
-        clearViewOnceCache,
-        clearAntiDeleteCache,
-        logErr
-    });
+    try {
+        const webSystem = require('./web/index.js');
+        return webSystem.startWebServer({
+            BOT_TITLE,
+            OWNER_NAME,
+            WEB_PORT,
+            BOT_START_TIME,
+            VV_MEDIA_DIR,
+            ANTIDELETE_MEDIA_DIR,
+            STATUS_MEDIA_DIR,
+            SessionManager,
+            getBaileysPkg: () => BAILEYS_PKG,
+            getSessionBrandSafe,
+            getCombinedStatsPayload,
+            clearGlobalSessionCaches,
+            clearViewOnceCache,
+            clearAntiDeleteCache,
+            logErr
+        });
+    } catch (err) {
+        logErr('WEB-SERVER', err);
+        const fallback = http.createServer((req, res) => {
+            if ((req.url || '').startsWith('/health')) {
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ ok: false, error: err?.message || 'web/index.js load failed' }));
+            }
+            res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+            res.end('web/index.js failed to load: ' + (err?.stack || err?.message || err));
+        });
+        fallback.listen(WEB_PORT, '0.0.0.0', () => {
+            console.log(`[WEB-SYSTEM] Fallback server listening on http://0.0.0.0:${WEB_PORT} (check web/index.js!)`);
+        });
+        return fallback;
+    }
 }
 
 // =====================================================================
