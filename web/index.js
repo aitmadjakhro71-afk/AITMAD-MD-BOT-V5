@@ -15,105 +15,383 @@ function getDashboardHtml(ctx = {}) {
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>${BOT_TITLE} — Multi-Session Control &amp; Code Updater</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #030712; --glass: rgba(15, 23, 42, 0.88); --glass-2: rgba(30, 41, 59, 0.92);
-    --ink: #f8fafc; --sub: #94a3b8; --line: rgba(56, 189, 248, 0.22);
-    --sky: #38bdf8; --emerald: #34d399; --amber: #fbbf24; --rose: #fb7185; --violet: #a78bfa;
+    --bg: #050816;
+    --bg-2: #0a1026;
+    --glass: rgba(13, 19, 38, 0.72);
+    --glass-2: rgba(20, 29, 56, 0.78);
+    --glass-hover: rgba(28, 41, 78, 0.85);
+    --ink: #f8fafc;
+    --sub: #94a3b8;
+    --line: rgba(148, 163, 184, 0.14);
+    --line-glow: rgba(99, 102, 241, 0.38);
+    --primary: #6366f1;
+    --primary-2: #8b5cf6;
+    --sky: #22d3ee;
+    --emerald: #10b981;
+    --amber: #f59e0b;
+    --rose: #f43f5e;
+    --violet: #a78bfa;
+    --radius: 20px;
+    --shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
   }
-  * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-  body { margin: 0; min-height: 100vh; color: var(--ink); background: radial-gradient(circle at top, #0f172a 0%, #030712 65%); padding: 16px; }
-  .wrap { max-width: 1120px; margin: 0 auto; }
+  * { box-sizing: border-box; font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; }
+  code, .pair-code, .cmd-chip, textarea.code-area { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    color: var(--ink);
+    background:
+      radial-gradient(circle at 12% 10%, rgba(99, 102, 241, 0.24), transparent 38%),
+      radial-gradient(circle at 88% 12%, rgba(34, 211, 238, 0.18), transparent 36%),
+      radial-gradient(circle at 50% 95%, rgba(139, 92, 246, 0.14), transparent 45%),
+      linear-gradient(180deg, var(--bg) 0%, #03050e 100%);
+    padding: 18px 16px 40px;
+  }
+
+  /* Custom Scrollbar */
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); border-radius: 99px; }
+  ::-webkit-scrollbar-thumb { background: rgba(99, 102, 241, 0.45); border-radius: 99px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(34, 211, 238, 0.6); }
+
+  .wrap { max-width: 1180px; margin: 0 auto; }
+
   .hero, .box {
-    background: var(--glass); border: 1px solid var(--line); border-radius: 18px;
-    padding: 18px 22px; margin-bottom: 16px; backdrop-filter: blur(10px);
+    background: var(--glass);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 20px 24px;
+    margin-bottom: 18px;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: var(--shadow);
+    position: relative;
+    overflow: hidden;
   }
-  .hero { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; box-shadow: 0 10px 35px rgba(2, 132, 199, 0.12); }
-  .btn { transition: transform 0.12s ease, opacity 0.15s ease, box-shadow 0.15s ease; }
-  .btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(2, 132, 199, 0.28); }
-  .btn:disabled { opacity: 0.6; cursor: not-allowed; }
-  .cmd-pill-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; max-height: 240px; overflow-y: auto; }
-  .cmd-chip { background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25); color: var(--sky); padding: 4px 10px; border-radius: 8px; font-size: 12px; font-family: monospace; }
+  .hero::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--primary), var(--sky), var(--emerald), transparent);
+  }
+  .hero {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+  }
+  .hero-title {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.3px;
+    background: linear-gradient(90deg, #fff 0%, #a5b4fc 50%, #67e8f9 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
   .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-  .pill { padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 800; background: var(--glass-2); border: 1px solid var(--line); color: var(--amber); }
-  .pill-live { color: var(--emerald); border-color: rgba(52, 211, 153, 0.6); }
-  .pill-closed { color: var(--rose); border-color: rgba(251, 113, 133, 0.6); }
-  .section-title { margin: 0 0 12px 0; font-size: 15px; font-weight: 800; color: var(--sky); letter-spacing: 0.3px; }
-  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 16px; }
-  .card { background: var(--glass); border: 1px solid var(--line); border-radius: 15px; padding: 14px 16px; }
-  .num { font-size: 22px; font-weight: 900; margin-top: 6px; color: var(--sky); }
-  .sub { color: var(--sub); font-size: 12.5px; }
-  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
-  input { flex: 1; min-width: 190px; background: var(--glass-2); color: var(--ink); border: 1px solid var(--line); padding: 12px 14px; border-radius: 12px; font-size: 14px; }
-  .btn { background: #0284c7; color: #fff; border: none; font-weight: 800; padding: 12px 18px; border-radius: 12px; cursor: pointer; }
-  .btn-sm { padding: 6px 11px; font-size: 11.5px; border-radius: 8px; }
-  .btn-emerald { background: #059669; }
-  .btn-amber { background: #d97706; }
-  .btn-rose { background: rgba(225, 29, 72, 0.85); border: 1px solid rgba(251, 113, 133, 0.4); padding: 8px 14px; font-size: 12px; }
-  .btn-rose:hover { background: #e11d48; }
-  .pair-code { font-size: 26px; font-weight: 900; letter-spacing: 3px; color: var(--emerald); font-family: monospace; margin-top: 10px; }
-  .table-wrap { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
-  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid rgba(148, 163, 184, 0.14); white-space: nowrap; }
-  th { color: var(--sub); font-weight: 700; font-size: 12px; text-transform: uppercase; }
-  .tag { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
-  .tag-ok { background: rgba(52, 211, 153, 0.15); color: var(--emerald); }
-  .tag-warn { background: rgba(251, 191, 36, 0.16); color: var(--amber); }
-  .tag-fail { background: rgba(251, 113, 133, 0.15); color: var(--rose); }
-  .tag-type { background: rgba(56, 189, 248, 0.15); color: var(--sky); }
-  .tag-in { background: rgba(52, 211, 153, 0.15); color: var(--emerald); }
-  .tag-out { background: rgba(167, 139, 250, 0.15); color: var(--violet); }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    background: var(--glass-2);
+    border: 1px solid var(--line);
+    color: var(--amber);
+  }
+  .pill::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 10px currentColor;
+  }
+  .pill-live { color: var(--emerald); border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.08); }
+  .pill-closed { color: var(--rose); border-color: rgba(244, 63, 94, 0.45); background: rgba(244, 63, 94, 0.08); }
+
+  .section-title {
+    margin: 0 0 12px 0;
+    font-size: 15px;
+    font-weight: 800;
+    color: #e2e8f0;
+    letter-spacing: 0.2px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+  .card {
+    background: var(--glass);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 16px 18px;
+    backdrop-filter: blur(12px);
+    transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+  }
+  .card:hover {
+    transform: translateY(-2px);
+    border-color: var(--line-glow);
+    background: var(--glass-hover);
+  }
+  .num { font-size: 23px; font-weight: 800; margin-top: 6px; color: var(--sky); letter-spacing: -0.4px; }
+  .sub { color: var(--sub); font-size: 12.5px; line-height: 1.45; }
+
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+  input, select, textarea {
+    flex: 1;
+    min-width: 190px;
+    background: rgba(8, 13, 28, 0.78);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    padding: 12px 15px;
+    border-radius: 13px;
+    font-size: 13.5px;
+    outline: none;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  }
+  input:focus, select:focus, textarea:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.22);
+  }
+  select, textarea { width: 100%; flex: unset; }
+
+  .btn {
+    background: linear-gradient(135deg, var(--primary) 0%, var(--primary-2) 100%);
+    color: #fff;
+    border: none;
+    font-weight: 700;
+    font-size: 13px;
+    padding: 12px 18px;
+    border-radius: 13px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: transform 0.14s ease, box-shadow 0.18s ease, opacity 0.15s ease;
+    box-shadow: 0 6px 20px rgba(99, 102, 241, 0.28);
+  }
+  .btn:hover:not(:disabled) {
+    transform: translateY(-1.5px);
+    box-shadow: 0 10px 26px rgba(99, 102, 241, 0.42);
+  }
+  .btn:active:not(:disabled) { transform: translateY(0); }
+  .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .btn-sm { padding: 7px 12px; font-size: 11.5px; border-radius: 10px; }
+  .btn-emerald {
+    background: linear-gradient(135deg, #059669 0%, #10b981 100%);
+    box-shadow: 0 6px 18px rgba(16, 185, 129, 0.25);
+  }
+  .btn-emerald:hover:not(:disabled) { box-shadow: 0 10px 24px rgba(16, 185, 129, 0.4); }
+  .btn-sky {
+    background: linear-gradient(135deg, #0284c7 0%, #06b6d4 100%);
+    box-shadow: 0 6px 18px rgba(6, 182, 212, 0.24);
+  }
+  .btn-amber {
+    background: linear-gradient(135deg, #d97706 0%, #f59e0b 100%);
+    box-shadow: 0 6px 18px rgba(245, 158, 11, 0.24);
+  }
+  .btn-rose {
+    background: rgba(244, 63, 94, 0.16);
+    color: #fda4af;
+    border: 1px solid rgba(244, 63, 94, 0.42);
+    box-shadow: none;
+    padding: 8px 14px;
+    font-size: 12px;
+  }
+  .btn-rose:hover:not(:disabled) {
+    background: #e11d48;
+    color: #fff;
+    box-shadow: 0 8px 20px rgba(244, 63, 94, 0.35);
+  }
+
+  .pair-code {
+    display: inline-block;
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: 4px;
+    color: var(--emerald);
+    background: rgba(16, 185, 129, 0.08);
+    border: 1px dashed rgba(16, 185, 129, 0.45);
+    padding: 10px 22px;
+    border-radius: 14px;
+    margin-top: 14px;
+  }
+
+  .table-wrap { overflow-x: auto; border-radius: 14px; border: 1px solid var(--line); background: rgba(6, 10, 24, 0.55); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid rgba(148, 163, 184, 0.09); white-space: nowrap; }
+  th { color: var(--sub); font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; background: rgba(15, 23, 42, 0.65); }
+  tbody tr { transition: background 0.15s ease; }
+  tbody tr:hover { background: rgba(99, 102, 241, 0.08); }
+  tbody tr:last-child td { border-bottom: none; }
+
+  .tag { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .tag-ok { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); }
+  .tag-warn { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
+  .tag-fail { background: rgba(244, 63, 94, 0.15); color: #fb7185; border: 1px solid rgba(244, 63, 94, 0.3); }
+  .tag-type { background: rgba(34, 211, 238, 0.14); color: #67e8f9; border: 1px solid rgba(34, 211, 238, 0.25); }
+
+  .cmd-pill-grid { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; max-height: 240px; overflow-y: auto; }
+  .cmd-chip {
+    background: rgba(99, 102, 241, 0.12);
+    border: 1px solid rgba(99, 102, 241, 0.32);
+    color: #c7d2fe;
+    padding: 5px 11px;
+    border-radius: 9px;
+    font-size: 12px;
+  }
+
   .vault-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
   .vault-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
   .tab-btn {
-    background: var(--glass-2); color: var(--sub); border: 1px solid var(--line);
-    padding: 9px 16px; border-radius: 12px; font-size: 13px; font-weight: 800; cursor: pointer;
-    transition: all 0.15s ease;
+    background: var(--glass-2);
+    color: var(--sub);
+    border: 1px solid var(--line);
+    padding: 9px 16px;
+    border-radius: 12px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.18s ease;
   }
-  .tab-btn.active { background: rgba(2, 132, 199, 0.25); color: var(--sky); border-color: var(--sky); }
-  .tab-btn.active-ad { background: rgba(251, 113, 133, 0.2); color: var(--rose); border-color: var(--rose); }
-  .vault-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+  .tab-btn.active { background: rgba(99, 102, 241, 0.24); color: #fff; border-color: var(--primary); box-shadow: 0 0 18px rgba(99, 102, 241, 0.25); }
+  .tab-btn.active-ad { background: rgba(244, 63, 94, 0.2); color: #fda4af; border-color: var(--rose); }
+
+  .vault-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
   .vault-card {
-    background: var(--glass-2); border: 1px solid var(--line); border-radius: 14px;
-    padding: 13px 15px; display: flex; flex-direction: column; gap: 9px;
+    background: rgba(15, 23, 42, 0.68);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: border-color 0.2s ease, transform 0.2s ease;
   }
+  .vault-card:hover { border-color: var(--line-glow); transform: translateY(-2px); }
   .vault-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-  .vault-meta { font-size: 12px; color: var(--sub); line-height: 1.4; }
-  .vault-media img { width: 100%; max-height: 240px; object-fit: contain; border-radius: 10px; background: #020617; border: 1px solid rgba(148, 163, 184, 0.15); }
-  .vault-media video { width: 100%; max-height: 240px; border-radius: 10px; background: #020617; }
+  .vault-meta { font-size: 11.5px; color: var(--sub); }
+  .vault-media img, .vault-media video { width: 100%; max-height: 240px; object-fit: contain; border-radius: 12px; background: #020617; border: 1px solid var(--line); }
   .vault-media audio { width: 100%; height: 38px; }
   .vault-text {
-    background: rgba(2, 6, 23, 0.65); border: 1px solid rgba(148, 163, 184, 0.16);
-    border-radius: 10px; padding: 10px 12px; font-size: 13px; color: var(--ink);
-    white-space: pre-wrap; word-break: break-word; max-height: 160px; overflow-y: auto;
+    background: rgba(3, 7, 18, 0.72);
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    padding: 10px 12px;
+    font-size: 13px;
+    color: var(--ink);
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 160px;
+    overflow-y: auto;
   }
   .vault-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; }
   .btn-dl {
-    display: inline-flex; align-items: center; gap: 5px; text-decoration: none;
-    background: rgba(56, 189, 248, 0.16); color: var(--sky); border: 1px solid rgba(56, 189, 248, 0.35);
-    padding: 6px 12px; border-radius: 9px; font-size: 12px; font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    text-decoration: none;
+    background: rgba(34, 211, 238, 0.14);
+    color: var(--sky);
+    border: 1px solid rgba(34, 211, 238, 0.32);
+    padding: 6px 12px;
+    border-radius: 9px;
+    font-size: 11.5px;
+    font-weight: 700;
   }
-  .btn-dl:hover { background: rgba(56, 189, 248, 0.28); }
+  .btn-dl:hover { background: rgba(34, 211, 238, 0.25); }
+
   .hidden { display: none !important; }
-  .cmd-fab-box { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; border-color: rgba(52, 211, 153, 0.35); }
-  .modal-backdrop { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.82); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 9999; }
-  .modal-card { width: 100%; max-width: 820px; background: #0f172a; border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 18px; padding: 22px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65); max-height: 92vh; overflow-y: auto; }
-  .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-  .field-label { display: block; font-size: 12.5px; font-weight: 700; color: var(--sky); margin: 12px 0 6px; }
-  select, textarea { width: 100%; background: var(--glass-2); color: var(--ink); border: 1px solid var(--line); padding: 12px 14px; border-radius: 12px; font-size: 13.5px; }
-  textarea.code-area { min-height: 300px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; line-height: 1.5; resize: vertical; }
-  .custom-cmd-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--glass-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin-top: 8px; }
+  .cmd-fab-box { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; border-color: rgba(16, 185, 129, 0.32); }
+
+  /* Modals */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(3, 6, 18, 0.84);
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 9999;
+  }
+  .modal-card {
+    width: 100%;
+    max-width: 840px;
+    background: #0b1124;
+    border: 1px solid rgba(99, 102, 241, 0.38);
+    border-radius: 22px;
+    padding: 22px 24px;
+    box-shadow: 0 30px 70px rgba(0, 0, 0, 0.72);
+    max-height: 92vh;
+    overflow-y: auto;
+  }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .field-label { display: block; font-size: 12px; font-weight: 700; color: #a5b4fc; margin: 12px 0 6px; text-transform: uppercase; letter-spacing: 0.4px; }
+  textarea.code-area { min-height: 300px; font-size: 13px; line-height: 1.55; resize: vertical; }
+  .custom-cmd-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    background: var(--glass-2);
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    padding: 11px 14px;
+    margin-top: 8px;
+  }
   .session-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-  .session-filter-bar select { width: auto; min-width: 240px; padding: 8px 12px; font-size: 13px; }
+  .session-filter-bar select { width: auto; min-width: 230px; padding: 9px 12px; font-size: 12.5px; }
+
+  /* Chat Viewer Styles */
+  .chat-list { display: flex; flex-direction: column; gap: 10px; max-height: 60vh; overflow-y: auto; padding-right: 4px; margin-top: 10px; }
+  .chat-bubble {
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--primary);
+    border-radius: 14px;
+    padding: 12px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .chat-bubble.is-vv { border-left-color: var(--sky); }
+  .chat-bubble.is-del { border-left-color: var(--rose); }
+  .chat-bubble-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .chat-sender { font-weight: 700; font-size: 13.5px; color: #f8fafc; }
+  .chat-time { font-size: 11px; color: var(--sub); }
+  .chat-body { font-size: 13.5px; color: #e2e8f0; white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="hero">
     <div>
-      <h2 style="margin:0;color:#38bdf8;">⚡ ${BOT_TITLE} — Multi-Session Web System</h2>
-      <div class="sub" style="margin-top:4px;">
-        Owner: <b>${OWNER_NAME}</b> • Mode: <b id="sSection">MANUAL PAIR</b> • Baileys: <span id="bPkg">${BAILEYS_PKG}</span> • WA: <span id="waVer">-</span>
+      <h2 class="hero-title">⚡ ${BOT_TITLE} — Multi-Session Control</h2>
+      <div class="sub" style="margin-top:6px;">
+        Owner: <b style="color:#fff;">${OWNER_NAME}</b> • Mode: <b id="sSection" style="color:#a5b4fc;">MANUAL PAIR</b> • Baileys: <span id="bPkg" style="color:#67e8f9;">${BAILEYS_PKG}</span> • WA: <span id="waVer">-</span>
       </div>
     </div>
     <div class="hero-actions">
@@ -141,18 +419,19 @@ function getDashboardHtml(ctx = {}) {
       <button class="btn btn-emerald" onclick="genPair()">💻 Generate Pairing Code</button>
     </div>
     <div id="pairCode" class="pair-code">--- ---</div>
-    <div id="pairStatus" class="sub" style="margin-top:6px;">Ready for pairing.</div>
+    <div id="pairStatus" class="sub" style="margin-top:8px;">Ready for pairing.</div>
   </div>
 
   <div class="box">
-    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;">
       <div class="section-title" style="margin:0;">📱 Isolated Auth Sections &amp; Chat Sessions (<span id="sessionTableCount">0</span>)</div>
       <div class="session-filter-bar">
         <span class="sub">View Data For:</span>
         <select id="sessionFilterSelect" onchange="onSessionFilterChange()">
           <option value="">Auto (Active Session)</option>
         </select>
-        <button class="btn btn-sm" onclick="reconnectAllOldSessions()">🔄 Reconnect Old Sessions</button>
+        <button class="btn btn-sm btn-sky" onclick="openChatViewer(selectedSessionId)">💬 View Chats</button>
+        <button class="btn btn-sm" onclick="reconnectAllOldSessions()">🔄 Reconnect All</button>
       </div>
     </div>
     <div class="table-wrap">
@@ -176,7 +455,7 @@ function getDashboardHtml(ctx = {}) {
   </div>
 
   <div class="box">
-    <div class="section-title">💬 Messages Status — <span id="activeViewLabel">Selected Session</span></div>
+    <div class="section-title">💬 Messages Status — <span id="activeViewLabel" style="color:var(--sky);">Selected Session</span></div>
     <div class="metrics" style="margin-bottom:0;">
       <div class="card"><div class="sub">📊 Total Messages</div><div id="mTotal" class="num">0</div></div>
       <div class="card"><div class="sub">📥 Messages Received</div><div id="mRecv" class="num" style="color:var(--emerald);">0</div></div>
@@ -215,8 +494,8 @@ function getDashboardHtml(ctx = {}) {
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:8px;">
       <button class="btn btn-sm" onclick="toggleCmdBrowser()">📋 View Commands</button>
-      <button class="btn btn-sm" onclick="reloadAllCommands()">🔄 Reload Commands</button>
-      <button class="btn btn-amber" onclick="openEditFileModal()">📝 Edit Any File (index.js → package.json)</button>
+      <button class="btn btn-sm btn-sky" onclick="reloadAllCommands()">🔄 Reload Commands</button>
+      <button class="btn btn-amber" onclick="openEditFileModal()">📝 Edit Any File</button>
       <button class="btn btn-emerald" onclick="openAddCmdModal()">➕ Add Command</button>
     </div>
     <div id="cmdBrowserWrap" class="hidden" style="width:100%;margin-top:12px;">
@@ -224,6 +503,26 @@ function getDashboardHtml(ctx = {}) {
       <div id="cmdPillGrid" class="cmd-pill-grid"></div>
     </div>
     <div id="customCmdList" style="width:100%;margin-top:10px;"></div>
+  </div>
+</div>
+
+<!-- VIEW USER CHATS MODAL -->
+<div id="chatViewerModal" class="modal-backdrop hidden">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div>
+        <div class="section-title" style="margin:0;">💬 User Chats Viewer</div>
+        <div class="sub" id="chatViewerSubtitle">Showing messages for selected session</div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-sm btn-sky" onclick="loadUserChats(chatViewerSessionId)">🔄 Refresh</button>
+        <button class="btn btn-sm btn-rose" onclick="closeChatViewer()">✖ Close</button>
+      </div>
+    </div>
+    <input id="chatSearchInput" placeholder="Search by sender, number, or message text..." oninput="filterUserChats()" style="width:100%;" />
+    <div id="chatViewerList" class="chat-list">
+      <div class="sub">Loading chats...</div>
+    </div>
   </div>
 </div>
 
@@ -251,7 +550,7 @@ function getDashboardHtml(ctx = {}) {
   </div>
 </div>
 
-<!-- EDIT ANY FILE MODAL (index.js -> package.json) -->
+<!-- EDIT ANY FILE MODAL -->
 <div id="editFileModal" class="modal-backdrop hidden">
   <div class="modal-card">
     <div class="modal-head">
@@ -275,6 +574,8 @@ var selectedSessionId = '';
 var currentVaultTab = 'vv';
 var allKnownCommands = [];
 var customCommandsCache = [];
+var chatViewerSessionId = '';
+var chatViewerItems = [];
 
 function esc(v) {
   return String(v == null ? '' : v)
@@ -292,6 +593,65 @@ function selectSessionView(sid) {
   var sel = document.getElementById('sessionFilterSelect');
   if (sel) sel.value = selectedSessionId;
   refresh();
+}
+
+function openChatViewer(sid) {
+  chatViewerSessionId = sid || selectedSessionId || '';
+  document.getElementById('chatViewerModal').classList.remove('hidden');
+  document.getElementById('chatSearchInput').value = '';
+  document.getElementById('chatViewerSubtitle').textContent = chatViewerSessionId
+    ? ('Session: ' + chatViewerSessionId)
+    : 'All Active Sessions';
+  loadUserChats(chatViewerSessionId);
+}
+
+function closeChatViewer() {
+  document.getElementById('chatViewerModal').classList.add('hidden');
+}
+
+function loadUserChats(sid) {
+  var listEl = document.getElementById('chatViewerList');
+  listEl.innerHTML = '<div class="sub">Loading chats...</div>';
+  var q = sid ? ('?session=' + encodeURIComponent(sid) + '&_=' + Date.now()) : ('?_=' + Date.now());
+  fetch('/api/chats' + q).then(function(r) { return r.json(); }).then(function(d) {
+    if (!d.ok) { listEl.innerHTML = '<div class="sub">Failed to load chats.</div>'; return; }
+    chatViewerItems = d.chats || [];
+    renderChatViewerList(chatViewerItems);
+  }).catch(function() {
+    listEl.innerHTML = '<div class="sub">Error loading chats.</div>';
+  });
+}
+
+function filterUserChats() {
+  var q = (document.getElementById('chatSearchInput').value || '').toLowerCase();
+  if (!q) return renderChatViewerList(chatViewerItems);
+  var filtered = chatViewerItems.filter(function(item) {
+    var hay = [item.sender, item.chat, item.text, item.kind, item.sessionId].join(' ').toLowerCase();
+    return hay.indexOf(q) !== -1;
+  });
+  renderChatViewerList(filtered);
+}
+
+function renderChatViewerList(items) {
+  var listEl = document.getElementById('chatViewerList');
+  if (!items || !items.length) {
+    listEl.innerHTML = '<div class="sub">No saved chat messages found for this session yet.</div>';
+    return;
+  }
+  listEl.innerHTML = items.map(function(c) {
+    var cls = c.kind === 'View-Once' ? 'is-vv' : (c.kind === 'Deleted' ? 'is-del' : '');
+    var tagCls = c.kind === 'View-Once' ? 'tag-type' : (c.kind === 'Deleted' ? 'tag-fail' : 'tag-ok');
+    var mediaHtml = c.mediaUrl ? renderMediaBlock({ mediaUrl: c.mediaUrl, mediaType: c.mediaType }) : '';
+    var timeStr = c.ts ? new Date(c.ts).toLocaleString() : '';
+    return '<div class="chat-bubble ' + cls + '">'
+      + '<div class="chat-bubble-head">'
+      + '<div><span class="chat-sender">' + esc(c.sender || 'Unknown') + '</span> <span class="sub">• ' + esc(c.chat || '') + '</span></div>'
+      + '<div style="display:flex;align-items:center;gap:8px;"><span class="tag ' + tagCls + '">' + esc(c.kind || 'Message') + '</span><span class="chat-time">' + esc(timeStr) + '</span></div>'
+      + '</div>'
+      + (c.text ? '<div class="chat-body">' + esc(c.text) + '</div>' : '')
+      + mediaHtml
+      + '</div>';
+  }).join('');
 }
 
 function isMediaPlaying(containerId) {
@@ -338,7 +698,7 @@ function renderSessionsTable(list) {
     var isSelected = selectedSessionId && selectedSessionId === s.sessionId;
     var badge = s.status === 'open' ? 'tag-ok' : (s.status === 'connecting' ? 'tag-warn' : 'tag-fail');
     var msgText = (s.messages ? s.messages.received : 0) + ' / ' + (s.messages ? s.messages.sent : 0);
-    return '<tr style="' + (isSelected ? 'background:rgba(56,189,248,0.08);' : '') + '">'
+    return '<tr style="' + (isSelected ? 'background:rgba(99,102,241,0.12);' : '') + '">'
       + '<td><b>' + esc(s.connectedNumber || s.phone || s.sessionId) + '</b><br><span class="sub">' + esc(s.botName || '') + '</span></td>'
       + '<td><span class="tag tag-type">' + esc(s.section || '-') + '</span></td>'
       + '<td><span class="tag ' + badge + '">' + esc(s.status || 'idle') + '</span></td>'
@@ -346,7 +706,8 @@ function renderSessionsTable(list) {
       + '<td>' + esc(msgText) + '</td>'
       + '<td><code>' + esc(s.pairingCode || '-') + '</code></td>'
       + '<td>'
-      + '<button class="btn btn-sm" onclick="selectSessionView(\\'' + esc(s.sessionId) + '\\')">👁 View</button> '
+      + '<button class="btn btn-sm btn-sky" onclick="openChatViewer(\\'' + esc(s.sessionId) + '\\')">💬 View Chat</button> '
+      + '<button class="btn btn-sm" onclick="selectSessionView(\\'' + esc(s.sessionId) + '\\')">👁 Select</button> '
       + '<button class="btn btn-sm btn-emerald" onclick="reconnectSession(\\'' + esc(s.sessionId) + '\\')">🔄</button> '
       + '<button class="btn btn-sm btn-rose" onclick="logoutSession(\\'' + esc(s.sessionId) + '\\')">🗑️</button>'
       + '</td>'
@@ -665,6 +1026,47 @@ function startWebServer(ctx) {
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
             return res.end(JSON.stringify(getCombinedStatsPayload(reqSession)));
         }
+        if (req.method === 'GET' && urlPath === '/api/chats') {
+            try {
+                const reqSession = searchParams.get('session') || '';
+                const payload = getCombinedStatsPayload(reqSession);
+                const chats = [];
+
+                (payload.viewOnceVault || []).forEach((item) => {
+                    chats.push({
+                        kind: 'View-Once',
+                        sessionId: item.sessionId || reqSession,
+                        sender: item.sender || 'Unknown',
+                        chat: item.chatType || 'Private',
+                        text: item.caption || '',
+                        mediaUrl: item.mediaUrl || '',
+                        mediaType: item.mediaType || '',
+                        ts: item.time || 0
+                    });
+                });
+
+                (payload.antiDeleteVault || []).forEach((item) => {
+                    const text = item.text || (item.message && (item.message.conversation || item.message.extendedTextMessage?.text)) || '';
+                    chats.push({
+                        kind: 'Deleted',
+                        sessionId: item.sessionId || reqSession,
+                        sender: item.sender || item.senderNumber || 'Unknown',
+                        chat: item.chat || 'Private',
+                        text,
+                        mediaUrl: item.mediaUrl || '',
+                        mediaType: item.mediaType || '',
+                        ts: item.ts || item.time || 0
+                    });
+                });
+
+                chats.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+                res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+                return res.end(JSON.stringify({ ok: true, session: reqSession, chats: chats.slice(0, 150) }));
+            } catch (err) {
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ ok: false, error: err.message || 'Failed to load chats' }));
+            }
+        }
         if (req.method === 'POST' && urlPath === '/api/cache/clear') {
             try {
                 const reqSession = searchParams.get('session') || '';
@@ -969,7 +1371,7 @@ function startWebServer(ctx) {
                     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
                     res.end(JSON.stringify({ ok: true, deleted }));
                 } catch (err) {
-                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
                     res.end(JSON.stringify({ ok: false, error: err.message || 'Failed to delete command' }));
                 }
             });
