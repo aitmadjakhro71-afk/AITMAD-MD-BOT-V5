@@ -87,7 +87,8 @@ async function handleAntiDeleteRevoke(sock, m, botNumber) {
 
     const targetId = protoMsg?.key?.id || ''
     if (!targetId) return false
-    const cached = antiDeleteVault.get(targetId)
+    const adKey = botNumber ? `${botNumber}:${targetId}` : targetId
+    const cached = antiDeleteVault.get(adKey) || (antiDeleteVault.get(targetId)?.sessionId === botNumber ? antiDeleteVault.get(targetId) : null)
     if (!cached) return false
 
     const targets = getPersonalInboxTargets(sock, botNumber)
@@ -168,7 +169,7 @@ async function handleMessage(sock, m, chatUpdate, store) {
     // Ensure background event listeners are attached to this socket
     setupEventListeners(sock)
 
-    const botNumber = getBotNumber(sock)
+    const botNumber = getBotNumber(sock) || norm(sock?.__aitmadSessionId || '')
     const scope = sessionModeKey(botNumber)
     const sender = m.sender || (m.key.fromMe ? toJid(botNumber) : (m.key.participant || from))
     const isGroup = isGroupJid(from)
@@ -183,18 +184,21 @@ async function handleMessage(sock, m, chatUpdate, store) {
 
     // 3) Cache private chat JIDs for bcprivate
     if (!isGroup && sender && !isBot) {
-      const known = getSetting('global', 'knownPrivateJids', [])
+      const known = getSetting(scope, 'knownPrivateJids', [])
       if (!known.includes(from)) {
         known.push(from)
         if (known.length > 500) known.shift()
-        setSetting('global', 'knownPrivateJids', known)
+        setSetting(scope, 'knownPrivateJids', known)
       }
     }
 
     // 4) Anti-Delete vault caching (cache message + media buffer for reliable recovery)
     if (m.key.id && m.message && !m.message.protocolMessage && !m.key.fromMe) {
+      const adKey = botNumber ? `${botNumber}:${m.key.id}` : m.key.id
       const entry = {
         id: m.key.id,
+        cacheKey: adKey,
+        sessionId: botNumber || '',
         key: m.key,
         message: m.message,
         sender,
@@ -203,7 +207,7 @@ async function handleMessage(sock, m, chatUpdate, store) {
         ts: Date.now(),
         media: null
       }
-      antiDeleteVault.set(m.key.id, entry)
+      antiDeleteVault.set(adKey, entry)
       if (antiDeleteVault.size > 1000) {
         const firstKey = antiDeleteVault.keys().next().value
         antiDeleteVault.delete(firstKey)
@@ -306,12 +310,22 @@ async function handleMessage(sock, m, chatUpdate, store) {
   }
 }
 
-function listAntiDeleteVault() {
-  return Array.from(antiDeleteVault.values())
+function listAntiDeleteVault(sessionId = '') {
+  const all = Array.from(antiDeleteVault.values())
+  const clean = norm(sessionId || '')
+  if (!clean) return all
+  return all.filter((item) => norm(item?.sessionId || '') === clean)
 }
 
-function clearAntiDeleteCache() {
-  antiDeleteVault.clear()
+function clearAntiDeleteCache(sessionId = '') {
+  const clean = norm(sessionId || '')
+  if (!clean) {
+    antiDeleteVault.clear()
+    return true
+  }
+  for (const [k, v] of antiDeleteVault.entries()) {
+    if (norm(v?.sessionId || '') === clean) antiDeleteVault.delete(k)
+  }
   return true
 }
 

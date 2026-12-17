@@ -1165,7 +1165,20 @@ const SessionManager = (() => {
 
 global.SessionManager = SessionManager;
 
-function clearGlobalSessionCaches() {
+function clearGlobalSessionCaches(sessionId = '') {
+    const cleanSid = normalizePhone(sessionId, '');
+    if (cleanSid) {
+        const s = SessionManager.getSession(cleanSid);
+        if (s) {
+            if (s.messageCache) s.messageCache.clear();
+            if (s.rawStanzaInfo) s.rawStanzaInfo.clear();
+            if (s.pdoRequestedIds) s.pdoRequestedIds.clear();
+            if (s.msgRetryCounterCache && typeof s.msgRetryCounterCache.clear === 'function') {
+                try { s.msgRetryCounterCache.clear(); } catch (_) {}
+            }
+        }
+        return true;
+    }
     if (statsSaveTimeout) {
         clearTimeout(statsSaveTimeout);
         statsSaveTimeout = null;
@@ -1661,22 +1674,7 @@ function getCombinedStatsPayload(requestedSessionId = '') {
             });
         }
     }
-    const mergedVvVault = Array.from(vvMap.values()).sort((a, b) => (b.time || 0) - (a.time || 0));
-
-    let adVault = [];
-    try {
-        adVault = listAntiDeleteVault();
-    } catch (_) { adVault = []; }
-
-    const adStats = global.antiDeleteStats || {
-        total: adVault.length,
-        text: 0,
-        photo: 0,
-        video: 0,
-        voice: 0,
-        document: 0,
-        sticker: 0
-    };
+    const allMergedVvVault = Array.from(vvMap.values()).sort((a, b) => (b.time || 0) - (a.time || 0));
 
     const realSaved = externalVv?.stats?.saved;
     const realFailed = externalVv?.stats?.failed;
@@ -1721,6 +1719,21 @@ function getCombinedStatsPayload(requestedSessionId = '') {
         statusMedia: getFolderStatsSafe(STATUS_MEDIA_DIR)
     };
 
+    const activeSid = normalizePhone(focusStats.sessionId || focusStats.connectedNumber || '', '');
+    const filteredVvVault = activeSid
+        ? allMergedVvVault.filter((item) => normalizePhone(item?.sessionId || '', '') === activeSid)
+        : allMergedVvVault;
+    let adVault = [];
+    try {
+        adVault = listAntiDeleteVault(activeSid);
+    } catch (_) { adVault = []; }
+    const privateChatsList = activeSid
+        ? getSessionSetting(activeSid, 'knownPrivateJids', [])
+        : [];
+    const sessionMessages = focusSession?.stats?.messages
+        ? { ...focusSession.stats.messages }
+        : { ...botStats.messages };
+
     return {
         botTitle: BOT_TITLE,
         ownerName: OWNER_NAME,
@@ -1755,11 +1768,12 @@ function getCombinedStatsPayload(requestedSessionId = '') {
         },
         disk,
         storage,
-        cacheCount: messageCache.size,
-        cacheLimit: MAX_GLOBAL_CACHE_ITEMS,
-        messages: { ...botStats.messages },
+        cacheCount: focusSession?.messageCache ? focusSession.messageCache.size : messageCache.size,
+        cacheLimit: focusSession ? MAX_CACHE_ITEMS : MAX_GLOBAL_CACHE_ITEMS,
+        messages: sessionMessages,
+        privateChatsCount: Array.isArray(privateChatsList) ? privateChatsList.length : 0,
         statusSettings: {
-            autovv: Boolean(botState.autovv),
+            autovv: Boolean(activeSid ? getSessionSetting(activeSid, 'autovv', botState.autovv) : botState.autovv),
             autostatusview: Boolean(botState.autostatusview),
             autostatuslike: Boolean(botState.autostatuslike),
             antistatus: Boolean(botState.antistatus)
@@ -1776,9 +1790,9 @@ function getCombinedStatsPayload(requestedSessionId = '') {
             diskFiles: externalVv?.totalFiles ?? null,
             externalCacheCount: externalVv?.cachedCount ?? null
         },
-        antiDelete: { ...adStats },
-        recentViewOnce: botStats.recentViewOnce.slice(0, 15),
-        viewOnceVault: mergedVvVault,
+        antiDelete: { total: adVault.length },
+        recentViewOnce: filteredVvVault.slice(0, 15),
+        viewOnceVault: filteredVvVault,
         antiDeleteVault: adVault
     };
 }
@@ -1918,1176 +1932,26 @@ function normalizeMessage(lib, rawMsg, sock = null, sessionCache = null) {
 }
 
 // =====================================================================
-// WEB CONTROL PANEL & FULL DOMAIN STATUS DASHBOARD
+// WEB SYSTEM LOADER (UI & Code Updater moved to ./web/index.js)
 // =====================================================================
-function getDashboardHtml() {
-    return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>${BOT_TITLE} — Multi-Session Live Status &amp; View-Once Dashboard</title>
-<style>
-  :root {
-    --bg: #030712; --glass: rgba(15, 23, 42, 0.88); --glass-2: rgba(30, 41, 59, 0.92);
-    --ink: #f8fafc; --sub: #94a3b8; --line: rgba(56, 189, 248, 0.22);
-    --sky: #38bdf8; --emerald: #34d399; --amber: #fbbf24; --rose: #fb7185; --violet: #a78bfa;
-  }
-  * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-  body { margin: 0; min-height: 100vh; color: var(--ink); background: radial-gradient(circle at top, #0f172a 0%, #030712 65%); padding: 16px; }
-  .wrap { max-width: 1120px; margin: 0 auto; }
-  .hero, .box {
-    background: var(--glass); border: 1px solid var(--line); border-radius: 18px;
-    padding: 18px 22px; margin-bottom: 16px; backdrop-filter: blur(10px);
-  }
-  .hero { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; box-shadow: 0 10px 35px rgba(2, 132, 199, 0.12); }
-  .btn { transition: transform 0.12s ease, opacity 0.15s ease, box-shadow 0.15s ease; }
-  .btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(2, 132, 199, 0.28); }
-  .btn:disabled { opacity: 0.6; cursor: not-allowed; }
-  .cmd-pill-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; max-height: 240px; overflow-y: auto; }
-  .cmd-chip { background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25); color: var(--sky); padding: 4px 10px; border-radius: 8px; font-size: 12px; font-family: monospace; }
-  .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-  .pill { padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 800; background: var(--glass-2); border: 1px solid var(--line); color: var(--amber); }
-  .pill-live { color: var(--emerald); border-color: rgba(52, 211, 153, 0.6); }
-  .pill-closed { color: var(--rose); border-color: rgba(251, 113, 133, 0.6); }
-  .section-title { margin: 0 0 12px 0; font-size: 15px; font-weight: 800; color: var(--sky); letter-spacing: 0.3px; }
-  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 16px; }
-  .card { background: var(--glass); border: 1px solid var(--line); border-radius: 15px; padding: 14px 16px; }
-  .num { font-size: 22px; font-weight: 900; margin-top: 6px; color: var(--sky); }
-  .sub { color: var(--sub); font-size: 12.5px; }
-  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
-  input { flex: 1; min-width: 190px; background: var(--glass-2); color: var(--ink); border: 1px solid var(--line); padding: 12px 14px; border-radius: 12px; font-size: 14px; }
-  .btn { background: #0284c7; color: #fff; border: none; font-weight: 800; padding: 12px 18px; border-radius: 12px; cursor: pointer; }
-  .btn-sm { padding: 6px 11px; font-size: 11.5px; border-radius: 8px; }
-  .btn-emerald { background: #059669; }
-  .btn-rose { background: rgba(225, 29, 72, 0.85); border: 1px solid rgba(251, 113, 133, 0.4); padding: 8px 14px; font-size: 12px; }
-  .btn-rose:hover { background: #e11d48; }
-  .pair-code { font-size: 26px; font-weight: 900; letter-spacing: 3px; color: var(--emerald); font-family: monospace; margin-top: 10px; }
-  .table-wrap { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
-  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid rgba(148, 163, 184, 0.14); white-space: nowrap; }
-  th { color: var(--sub); font-weight: 700; font-size: 12px; text-transform: uppercase; }
-  .tag { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
-  .tag-ok { background: rgba(52, 211, 153, 0.15); color: var(--emerald); }
-  .tag-warn { background: rgba(251, 191, 36, 0.16); color: var(--amber); }
-  .tag-fail { background: rgba(251, 113, 133, 0.15); color: var(--rose); }
-  .tag-type { background: rgba(56, 189, 248, 0.15); color: var(--sky); }
-  .tag-in { background: rgba(52, 211, 153, 0.15); color: var(--emerald); }
-  .tag-out { background: rgba(167, 139, 250, 0.15); color: var(--violet); }
-  .vault-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
-  .vault-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
-  .tab-btn {
-    background: var(--glass-2); color: var(--sub); border: 1px solid var(--line);
-    padding: 9px 16px; border-radius: 12px; font-size: 13px; font-weight: 800; cursor: pointer;
-    transition: all 0.15s ease;
-  }
-  .tab-btn.active { background: rgba(2, 132, 199, 0.25); color: var(--sky); border-color: var(--sky); }
-  .tab-btn.active-ad { background: rgba(251, 113, 133, 0.2); color: var(--rose); border-color: var(--rose); }
-  .vault-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
-  .vault-card {
-    background: var(--glass-2); border: 1px solid var(--line); border-radius: 14px;
-    padding: 13px 15px; display: flex; flex-direction: column; gap: 9px;
-  }
-  .vault-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-  .vault-meta { font-size: 12px; color: var(--sub); line-height: 1.4; }
-  .vault-media img { width: 100%; max-height: 240px; object-fit: contain; border-radius: 10px; background: #020617; border: 1px solid rgba(148, 163, 184, 0.15); }
-  .vault-media video { width: 100%; max-height: 240px; border-radius: 10px; background: #020617; }
-  .vault-media audio { width: 100%; height: 38px; }
-  .vault-text {
-    background: rgba(2, 6, 23, 0.65); border: 1px solid rgba(148, 163, 184, 0.16);
-    border-radius: 10px; padding: 10px 12px; font-size: 13px; color: var(--ink);
-    white-space: pre-wrap; word-break: break-word; max-height: 160px; overflow-y: auto;
-  }
-  .vault-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; }
-  .btn-dl {
-    display: inline-flex; align-items: center; gap: 5px; text-decoration: none;
-    background: rgba(56, 189, 248, 0.16); color: var(--sky); border: 1px solid rgba(56, 189, 248, 0.35);
-    padding: 6px 12px; border-radius: 9px; font-size: 12px; font-weight: 700;
-  }
-  .btn-dl:hover { background: rgba(56, 189, 248, 0.28); }
-  .hidden { display: none !important; }
-  .cmd-fab-box { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; border-color: rgba(52, 211, 153, 0.35); }
-  .modal-backdrop { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.82); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 9999; }
-  .modal-card { width: 100%; max-width: 720px; background: #0f172a; border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 18px; padding: 22px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65); max-height: 92vh; overflow-y: auto; }
-  .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-  .field-label { display: block; font-size: 12.5px; font-weight: 700; color: var(--sky); margin: 12px 0 6px; }
-  select, textarea { width: 100%; background: var(--glass-2); color: var(--ink); border: 1px solid var(--line); padding: 12px 14px; border-radius: 12px; font-size: 13.5px; }
-  textarea.code-area { min-height: 220px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; line-height: 1.5; resize: vertical; }
-  .custom-cmd-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--glass-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin-top: 8px; }
-</style>
-</head>
-<body>
-<div class="wrap">
-  <div class="hero">
-    <div>
-      <h2 style="margin:0;color:#38bdf8;">⚡ ${BOT_TITLE} — Multi-Session Status Center</h2>
-      <div class="sub" style="margin-top:4px;">
-        Owner: <b>${OWNER_NAME}</b> • Mode: <b id="sSection">MANUAL PAIR</b> • Baileys: <span id="bPkg">${BAILEYS_PKG}</span> • WA: <span id="waVer">-</span>
-      </div>
-    </div>
-    <div class="hero-actions">
-      <span id="apiHealthBadge" class="pill pill-live">API: READY</span>
-      <span id="connBadge" class="pill">SESSIONS: 0 / 0 ONLINE</span>
-      <button id="clearCacheBtn" class="btn btn-rose" onclick="clearAllCache()">🧹 Clear Cache</button>
-    </div>
-  </div>
-
-  <div class="metrics">
-    <div class="card"><div class="sub">⏱️ Bot Uptime</div><div id="sUptime" class="num" style="color:var(--emerald);">0d 0h 0m 0s</div></div>
-    <div class="card"><div class="sub">🧠 Heap RAM</div><div id="sRam" class="num" style="color:var(--violet);">0.0 MB</div></div>
-    <div class="card"><div class="sub">🌐 Active Sessions</div><div id="sSessions" class="num" style="color:var(--emerald);">0 / 0</div><div class="sub">Mode: <span id="sMode">Manual Pairing</span></div></div>
-    <div class="card"><div class="sub">💾 Shared Msg Cache</div><div id="sCache" class="num" style="color:var(--amber);">0 / 2000</div></div>
-    <div class="card"><div class="sub">💿 Disk Free</div><div id="sDiskFree" class="num" style="color:var(--sky);">-</div><div class="sub" id="sDiskSub">-</div></div>
-  </div>
-
-  <div class="box">
-    <div class="section-title">🔐 Add / Pair New Section (Chrome Pairing → Auto Switch to Android)</div>
-    <div class="sub">Enter Bot Name, Owner Name, and WhatsApp number with country code (e.g. 923XXXXXXXXX) — existing online sessions stay connected:</div>
-    <div class="row">
-      <input id="pairBotName" value="" placeholder="Enter bot name (e.g. Noor MD Bot)" />
-      <input id="pairOwnerName" value="" placeholder="Enter owner name (e.g. Noor)" />
-      <input id="pairPhone" value="" placeholder="Enter phone number (e.g. 923XXXXXXXXX)" />
-      <button class="btn btn-emerald" onclick="genPair()">💻 Generate Pairing Code</button>
-    </div>
-    <div id="pairCode" class="pair-code">--- ---</div>
-    <div id="pairStatus" class="sub" style="margin-top:6px;">Ready for pairing on both Railway &amp; external API.</div>
-  </div>
-
-  <div class="box">
-    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;">
-      <div class="section-title" style="margin:0;">📱 Concurrent Connected &amp; Pairing Sessions (<span id="sessionTableCount">0</span>)</div>
-      <button class="btn btn-sm" onclick="reconnectAllOldSessions()">🔄 Reconnect Old Sessions</button>
-    </div>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Session / Number</th>
-            <th>Section</th>
-            <th>Status</th>
-            <th>Registered</th>
-            <th>Messages (In / Out)</th>
-            <th>Pairing Code</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody id="sessionsBody">
-          <tr><td colspan="7" class="sub">No active sessions yet. Enter a phone number above to pair.</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
-
-  <div class="box">
-    <div class="section-title">💬 All Messages Status (Aaye / Gaye)</div>
-    <div class="metrics" style="margin-bottom:0;">
-      <div class="card"><div class="sub">📊 Total Messages</div><div id="mTotal" class="num">0</div></div>
-      <div class="card"><div class="sub">📥 Messages Aaye (Received)</div><div id="mRecv" class="num" style="color:var(--emerald);">0</div></div>
-      <div class="card"><div class="sub">📤 Messages Gaye (Sent)</div><div id="mSent" class="num" style="color:var(--violet);">0</div></div>
-    </div>
-  </div>
-
-  <div class="box">
-    <div class="section-title">👁️ View-Once (VV), 🗑️ Anti-Delete &amp; 📡 Status Vault Breakdown</div>
-    <div class="metrics" style="margin-bottom:0;">
-      <div class="card"><div class="sub">👁️ Total VV Aaye</div><div id="vvTotal" class="num">0</div></div>
-      <div class="card"><div class="sub">✅ Cache Save Hue</div><div id="vvSaved" class="num" style="color:var(--emerald);">0</div></div>
-      <div class="card"><div class="sub">❌ Save Nahi Hue</div><div id="vvFailed" class="num" style="color:var(--rose);">0</div></div>
-      <div class="card"><div class="sub">🖼️ VV Photos</div><div id="vvPhotos" class="num" style="color:var(--amber);">0</div></div>
-      <div class="card"><div class="sub">🎬 VV Videos</div><div id="vvVideos" class="num" style="color:var(--sky);">0</div></div>
-      <div class="card"><div class="sub">🎙️ VV Voice / Audio</div><div id="vvVoices" class="num" style="color:var(--violet);">0</div></div>
-      <div class="card"><div class="sub">🗑️ Total Deleted</div><div id="adTotal" class="num" style="color:var(--rose);">0</div></div>
-      <div class="card"><div class="sub">📡 Status Viewed / Liked</div><div id="stStats" class="num" style="color:var(--emerald);">0 / 0</div></div>
-    </div>
-  </div>
-
-  <div class="box">
-    <div class="vault-header">
-      <div class="vault-tabs">
-        <button id="tabBtnVv" class="tab-btn active" onclick="switchVaultTab('vv')">👁️ View-Once Vault (<span id="vvTabCount">0</span>)</button>
-        <button id="tabBtnAd" class="tab-btn" onclick="switchVaultTab('ad')">🗑️ Anti-Delete Vault (<span id="adTabCount">0</span>)</button>
-      </div>
-      <div class="sub" id="vaultSubtitle">Showing all incoming &amp; outgoing View-Once media</div>
-    </div>
-
-    <div id="vvVaultPanel" class="vault-grid">
-      <div class="sub">Abhi tak koi View-Once media record nahi hua.</div>
-    </div>
-
-    <div id="adVaultPanel" class="vault-grid hidden">
-      <div class="sub">Abhi tak koi deleted message record nahi hua.</div>
-    </div>
-  </div>
-
-  <div class="box cmd-fab-box">
-    <div>
-      <div class="section-title" style="margin-bottom:4px;">🧩 Custom Commands Manager</div>
-      <div class="sub">Total Active Commands: <b id="totalCmdCount">-</b> • Custom Added: <b id="customCmdCount">0</b></div>
-    </div>
-    <div style="display:flex;flex-wrap:wrap;gap:8px;">
-      <button class="btn" onclick="reloadAllCommands()">🔄 Reset / Reload Commands</button>
-      <button class="btn" onclick="toggleCmdBrowser()">📜 Browse All Commands</button>
-      <button class="btn" onclick="openEditFileModal()">📝 Edit Code / File</button>
-      <button class="btn btn-emerald" onclick="openAddCmdModal()">➕ Add New Command</button>
-    </div>
-  </div>
-
-  <div id="allCmdsBrowserBox" class="box hidden">
-    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
-      <div class="section-title" style="margin:0;">📜 All Registered Commands (<span id="browserCmdCount">0</span>)</div>
-      <input id="cmdSearchInput" placeholder="Search command (e.g. menu, prayertime, ytmp3)..." oninput="filterCmdBrowser()" style="max-width:320px;padding:8px 12px;" />
-    </div>
-    <div id="allCmdsGrid" class="cmd-pill-grid"></div>
-  </div>
-
-  <div id="customCmdsListBox" class="box hidden">
-    <div class="section-title">⚡ Saved Custom Commands</div>
-    <div id="customCmdsList"></div>
-  </div>
-</div>
-
-<div id="addCmdModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeAddCmdModal()">
-  <div class="modal-card">
-    <div class="modal-head">
-      <h3 style="margin:0;color:var(--emerald);">➕ Add New Command</h3>
-      <button class="btn btn-rose btn-sm" onclick="closeAddCmdModal()">✕ Close</button>
-    </div>
-    <div class="sub">Command name likhein (e.g. <code>.test</code> ya <code>test</code>) aur neeche command ka code paste karein. Save karte hi bot me foran active ho jayegi aur <code>.menu</code> me bhi show hogi.</div>
-
-    <label class="field-label" for="newCmdName">Command Name (with or without prefix)</label>
-    <input id="newCmdName" placeholder="e.g. .test or test" style="width:100%;" />
-
-    <div class="row" style="margin-top:8px;">
-      <div style="flex:1;min-width:180px;">
-        <label class="field-label" for="newCmdCat">Category</label>
-        <select id="newCmdCat">
-          <option value="custom">🧩 Custom Commands</option>
-          <option value="tools">🧰 Tools</option>
-          <option value="fun">🎮 Fun &amp; Games</option>
-          <option value="system">⚙️ System</option>
-          <option value="owner">👑 Owner</option>
-          <option value="group">👥 Group</option>
-          <option value="ai">🤖 AI</option>
-          <option value="islamic">🕌 Islamic</option>
-        </select>
-      </div>
-      <div style="flex:2;min-width:220px;">
-        <label class="field-label" for="newCmdDesc">Description (optional)</label>
-        <input id="newCmdDesc" placeholder="Short description for menu" style="width:100%;" />
-      </div>
-    </div>
-
-    <label class="field-label" for="newCmdCode">Command Code</label>
-    <textarea id="newCmdCode" class="code-area" placeholder="async (ctx) => {&#10;  await ctx.reply('Hello! My new command works!');&#10;}"></textarea>
-
-    <div id="addCmdStatus" class="sub" style="margin-top:10px;min-height:18px;"></div>
-
-    <div class="row" style="justify-content:flex-end;margin-top:14px;">
-      <button class="btn btn-rose" onclick="closeAddCmdModal()">Cancel</button>
-      <button id="saveNewCmdBtn" class="btn btn-emerald" onclick="saveNewCommand()">💾 Save &amp; Activate Command</button>
-    </div>
-  </div>
-</div>
-
-<div id="editFileModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeEditFileModal()">
-  <div class="modal-card" style="max-width:780px;">
-    <div class="modal-head">
-      <h3 style="margin:0;color:var(--accent);">📝 Live Code / Command File Editor</h3>
-      <button class="btn btn-rose btn-sm" onclick="closeEditFileModal()">✕ Close</button>
-    </div>
-    <div class="sub">Kisi bhi command ya code file (jaise <code>commands/bug.js</code>, <code>commands/ghost.js</code>, waghera) ko select karke edit karein. Save karne par syntax check hokar foran live reload ho jayegi.</div>
-
-    <div class="row" style="margin-top:8px;align-items:flex-end;">
-      <div style="flex:1;min-width:240px;">
-        <label class="field-label" for="editFileSelect">Select File</label>
-        <select id="editFileSelect" onchange="loadSelectedFile()" style="width:100%;"></select>
-      </div>
-      <button class="btn" onclick="loadSelectedFile()">🔄 Load File</button>
-    </div>
-
-    <label class="field-label" for="editFileCode">File Source Code</label>
-    <textarea id="editFileCode" class="code-area" style="min-height:320px;font-family:monospace;"></textarea>
-
-    <div id="editFileStatus" class="sub" style="margin-top:10px;min-height:18px;"></div>
-
-    <div class="row" style="justify-content:flex-end;margin-top:14px;">
-      <button class="btn btn-rose" onclick="closeEditFileModal()">Cancel</button>
-      <button id="saveEditFileBtn" class="btn btn-emerald" onclick="saveEditedFile()">💾 Save &amp; Hot-Reload File</button>
-    </div>
-  </div>
-</div>
-
-<script>
-var activeVaultTab = 'vv';
-var lastVvSig = '';
-var lastAdSig = '';
-
-function esc(v) {
-  return String(v || '').replace(/[&<>"']/g, function(c) {
-    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
-  });
-}
-
-function isMediaPlaying(containerId) {
-  var el = document.getElementById(containerId);
-  if (!el) return false;
-  var media = el.querySelectorAll('audio, video');
-  for (var i = 0; i < media.length; i++) {
-    if (!media[i].paused && !media[i].ended) return true;
-  }
-  return false;
-}
-
-function switchVaultTab(tab) {
-  activeVaultTab = tab === 'ad' ? 'ad' : 'vv';
-  var vvBtn = document.getElementById('tabBtnVv');
-  var adBtn = document.getElementById('tabBtnAd');
-  var vvPanel = document.getElementById('vvVaultPanel');
-  var adPanel = document.getElementById('adVaultPanel');
-  var sub = document.getElementById('vaultSubtitle');
-
-  if (activeVaultTab === 'vv') {
-    vvBtn.className = 'tab-btn active';
-    adBtn.className = 'tab-btn';
-    vvPanel.classList.remove('hidden');
-    adPanel.classList.add('hidden');
-    sub.textContent = 'Showing all incoming & outgoing View-Once photos, videos, and voice notes';
-  } else {
-    vvBtn.className = 'tab-btn';
-    adBtn.className = 'tab-btn active-ad';
-    vvPanel.classList.add('hidden');
-    adPanel.classList.remove('hidden');
-    sub.textContent = 'Showing all recovered deleted messages (text, voice, photo, video, documents)';
-  }
-}
-
-function renderSessionsTable(list) {
-  var body = document.getElementById('sessionsBody');
-  document.getElementById('sessionTableCount').textContent = list.length;
-  if (!list.length) {
-    body.innerHTML = '<tr><td colspan="7" class="sub">No active sessions yet. Enter a phone number above to pair.</td></tr>';
-    return;
-  }
-  body.innerHTML = list.map(function(s) {
-    var st = String(s.status || 'idle').toLowerCase();
-    var stCls = st === 'open' ? 'tag-ok' : (st === 'close' ? 'tag-fail' : 'tag-warn');
-    var secCls = s.section === 'ANDROID' ? 'tag-ok' : 'tag-type';
-    var m = s.messages || {};
-    var numLabel = esc(s.connectedNumber || s.phone || s.sessionId);
-    return '<tr>' +
-      '<td><b>' + numLabel + '</b><div class="sub">ID: ' + esc(s.sessionId) + '</div></td>' +
-      '<td><span class="tag ' + secCls + '">' + esc(s.section || 'CHROME_PAIR') + '</span></td>' +
-      '<td><span class="tag ' + stCls + '">' + esc(st.toUpperCase()) + '</span></td>' +
-      '<td>' + (s.registered ? '<span class="tag tag-ok">Yes</span>' : '<span class="tag tag-warn">No</span>') + '</td>' +
-      '<td>' + (m.total || 0) + ' <span class="sub">(' + (m.received || 0) + ' / ' + (m.sent || 0) + ')</span></td>' +
-      '<td style="font-family:monospace;font-weight:800;color:var(--emerald);">' + esc(s.pairingCode || '-') + '</td>' +
-      '<td>' +
-        '<button class="btn btn-sm" style="margin-right:6px;" onclick="reconnectSession(\\'' + esc(s.sessionId) + '\\')">🔄 Reconnect</button>' +
-        '<button class="btn btn-rose btn-sm" onclick="logoutSession(\\'' + esc(s.sessionId) + '\\')">🚪 Logout</button>' +
-      '</td>' +
-    '</tr>';
-  }).join('');
-}
-
-function renderMediaBlock(item) {
-  var t = String(item.mediaType || '').toLowerCase();
-  if (!item.mediaUrl) return '';
-  if (t === 'photo' || t === 'image' || t === 'sticker') {
-    return '<div class="vault-media"><img src="' + esc(item.mediaUrl) + '" alt="Media Preview" loading="lazy" /></div>';
-  }
-  if (t === 'video') {
-    return '<div class="vault-media"><video controls playsinline preload="metadata" src="' + esc(item.mediaUrl) + '"></video></div>';
-  }
-  if (t === 'voice' || t === 'audio') {
-    return '<div class="vault-media"><audio controls preload="metadata" src="' + esc(item.mediaUrl) + '"></audio></div>';
-  }
-  return '<div class="vault-text">📎 Document: ' + esc(item.fileName || 'File') + '</div>';
-}
-
-function renderVvVault(items) {
-  document.getElementById('vvTabCount').textContent = items.length;
-  var sig = items.map(function(i) { return (i.id || '') + ':' + (i.mediaUrl || '') + ':' + (i.status || ''); }).join('|');
-  if (sig === lastVvSig) return;
-  if (isMediaPlaying('vvVaultPanel')) return;
-  lastVvSig = sig;
-
-  var panel = document.getElementById('vvVaultPanel');
-  if (!items.length) {
-    panel.innerHTML = '<div class="sub">Abhi tak koi View-Once media record nahi hua.</div>';
-    return;
-  }
-
-  panel.innerHTML = items.map(function(item) {
-    var ok = item.status === 'Saved';
-    var dir = item.direction === 'outgoing' ? 'outgoing' : 'incoming';
-    var t = item.time ? new Date(item.time).toLocaleString() : '-';
-    var dlBtn = item.downloadUrl
-      ? '<a class="btn-dl" href="' + esc(item.downloadUrl) + '" download>⬇️ Download</a>'
-      : '<span class="sub">No file</span>';
-    return '<div class="vault-card">' +
-      '<div class="vault-top">' +
-        '<div>' +
-          '<div style="font-weight:800;font-size:13.5px;">' + esc(item.sender || 'Unknown') + '</div>' +
-          '<div class="vault-meta">' + esc(item.chatType || 'Private') + ' • ' + esc(t) + '</div>' +
-        '</div>' +
-        '<div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;">' +
-          '<span class="tag ' + (dir === 'outgoing' ? 'tag-out' : 'tag-in') + '">' + (dir === 'outgoing' ? '📤 Out' : '📥 In') + '</span>' +
-          '<span class="tag tag-type">' + esc(String(item.mediaType || '').toUpperCase()) + '</span>' +
-        '</div>' +
-      '</div>' +
-      renderMediaBlock(item) +
-      (item.caption ? '<div class="vault-text">' + esc(item.caption) + '</div>' : '') +
-      '<div class="vault-foot">' +
-        '<span class="tag ' + (ok ? 'tag-ok' : 'tag-fail') + '">' + esc(item.status || 'Saved') + '</span>' +
-        dlBtn +
-      '</div>' +
-    '</div>';
-  }).join('');
-}
-
-function renderAdVault(items) {
-  document.getElementById('adTabCount').textContent = items.length;
-  var sig = items.map(function(i) { return (i.id || '') + ':' + (i.mediaUrl || '') + ':' + (i.time || ''); }).join('|');
-  if (sig === lastAdSig) return;
-  if (isMediaPlaying('adVaultPanel')) return;
-  lastAdSig = sig;
-
-  var panel = document.getElementById('adVaultPanel');
-  if (!items.length) {
-    panel.innerHTML = '<div class="sub">Abhi tak koi deleted message record nahi hua.</div>';
-    return;
-  }
-
-  panel.innerHTML = items.map(function(item) {
-    var t = item.time ? new Date(item.time).toLocaleString() : '-';
-    var dlHref = item.downloadUrl || ('/api/vault/ad-text/' + encodeURIComponent(item.id) + '?download=1');
-    return '<div class="vault-card">' +
-      '<div class="vault-top">' +
-        '<div>' +
-          '<div style="font-weight:800;font-size:13.5px;">' + esc(item.sender || 'Unknown') + '</div>' +
-          '<div class="vault-meta">' + esc(item.chatType || 'Private') + ' (' + esc(item.chat || '') + ') • ' + esc(t) + '</div>' +
-        '</div>' +
-        '<span class="tag tag-fail">' + esc(String(item.mediaType || 'TEXT').toUpperCase()) + '</span>' +
-      '</div>' +
-      renderMediaBlock(item) +
-      (item.text ? '<div class="vault-text">' + esc(item.text) + '</div>' : '') +
-      '<div class="vault-foot">' +
-        '<span class="tag tag-ok">Recovered</span>' +
-        '<a class="btn-dl" href="' + esc(dlHref) + '" download>⬇️ Download</a>' +
-      '</div>' +
-    '</div>';
-  }).join('');
-}
-
-function refresh() {
-  fetch('/api/status?_=' + Date.now()).then(function(r) { return r.json(); }).then(function(d) {
-    var activeCount = d.activeSessions || 0;
-    var totalCount = d.totalSessions || 0;
-    var b = document.getElementById('connBadge');
-    b.textContent = 'SESSIONS: ' + activeCount + ' / ' + totalCount + ' ONLINE';
-    b.className = 'pill' + (activeCount > 0 ? ' pill-live' : (totalCount > 0 ? ' pill-closed' : ''));
-
-    document.getElementById('sSection').textContent = d.sessionSection || 'MANUAL PAIR';
-    document.getElementById('sSessions').textContent = activeCount + ' / ' + totalCount;
-    document.getElementById('sMode').textContent = d.sessionSection === 'ANDROID' ? 'Android Main (VV Ready)' : 'Manual Pairing';
-    document.getElementById('sUptime').textContent = d.uptime || '-';
-    document.getElementById('sRam').textContent = (d.ramMB || 0) + ' MB';
-    document.getElementById('bPkg').textContent = d.baileysPkg || '-';
-    document.getElementById('waVer').textContent = d.waVersion || '-';
-    document.getElementById('sCache').textContent = (d.cacheCount || 0) + ' / ' + (d.cacheLimit || 2000);
-    if (d.disk && d.disk.supported) {
-      document.getElementById('sDiskFree').textContent = d.disk.freeFormatted || '-';
-      document.getElementById('sDiskSub').textContent = 'Used: ' + (d.disk.usedFormatted || '-') + ' / ' + (d.disk.totalFormatted || '-');
-    }
-
-    var m = d.messages || {};
-    document.getElementById('mTotal').textContent = m.total || 0;
-    document.getElementById('mRecv').textContent = m.received || 0;
-    document.getElementById('mSent').textContent = m.sent || 0;
-
-    var vv = d.viewOnce || {};
-    document.getElementById('vvTotal').textContent = vv.total || 0;
-    document.getElementById('vvSaved').textContent = vv.saved || 0;
-    document.getElementById('vvFailed').textContent = vv.failed || 0;
-    document.getElementById('vvPhotos').textContent = vv.photos || 0;
-    document.getElementById('vvVideos').textContent = vv.videos || 0;
-    document.getElementById('vvVoices').textContent = vv.voices || 0;
-
-    var ad = d.antiDelete || {};
-    document.getElementById('adTotal').textContent = ad.total || (d.antiDeleteVault ? d.antiDeleteVault.length : 0);
-
-    var sv = d.statusVault || {};
-    document.getElementById('stStats').textContent = (sv.viewed || 0) + ' / ' + (sv.liked || 0);
-
-    if (d.pairingCode) document.getElementById('pairCode').textContent = d.pairingCode;
-
-    renderSessionsTable(Array.isArray(d.sessions) ? d.sessions : []);
-    renderVvVault(Array.isArray(d.viewOnceVault) ? d.viewOnceVault : []);
-    renderAdVault(Array.isArray(d.antiDeleteVault) ? d.antiDeleteVault : []);
-    var apiBadge = document.getElementById('apiHealthBadge');
-    if (apiBadge) { apiBadge.textContent = 'API: ONLINE'; apiBadge.className = 'pill pill-live'; }
-  }).catch(function() {
-    var apiBadge = document.getElementById('apiHealthBadge');
-    if (apiBadge) { apiBadge.textContent = 'API: OFFLINE'; apiBadge.className = 'pill pill-closed'; }
-  });
-}
-
-function genPair() {
-  var phone = document.getElementById('pairPhone').value.trim();
-  var botName = document.getElementById('pairBotName').value.trim();
-  var ownerName = document.getElementById('pairOwnerName').value.trim();
-  var st = document.getElementById('pairStatus');
-  if (!phone) {
-    document.getElementById('pairCode').textContent = 'ENTER NUMBER';
-    if (st) { st.style.color = 'var(--rose)'; st.textContent = '❌ Phone number with country code likhein (e.g. 923001234567)'; }
-    return;
-  }
-  document.getElementById('pairCode').textContent = 'WAIT...';
-  if (st) { st.style.color = 'var(--amber)'; st.textContent = '⏳ Requesting WhatsApp pairing code... (10-30s)'; }
-  fetch('/api/pair', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ phone: phone, botName: botName, ownerName: ownerName })
-  })
-    .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, d: d }; }); })
-    .then(function(res) {
-      var d = res.d || {};
-      if (d.code) {
-        document.getElementById('pairCode').textContent = d.code;
-        if (st) { st.style.color = 'var(--emerald)'; st.textContent = '✅ Pairing code ready for +' + esc(d.phone || phone) + '! Enter it in WhatsApp > Linked Devices.'; }
-      } else {
-        document.getElementById('pairCode').textContent = 'FAILED';
-        if (st) { st.style.color = 'var(--rose)'; st.textContent = '❌ ' + (d.error || 'Pairing failed — try again.'); }
-      }
-      refresh();
-    })
-    .catch(function(err) {
-      document.getElementById('pairCode').textContent = 'ERROR';
-      if (st) { st.style.color = 'var(--rose)'; st.textContent = '❌ Network/API error: ' + (err.message || 'Check server logs'); }
-    });
-}
-
-function reconnectAllOldSessions() {
-  fetch('/api/sessions/reconnect-all', { method: 'POST' })
-    .then(function(r) { return r.json(); })
-    .then(function(d) {
-      refresh();
-      alert(d && d.ok ? ('✅ Reconnecting ' + (d.count || 0) + ' old session(s)!') : ('❌ ' + (d && d.error || 'Failed')));
-    })
-    .catch(function() {});
-}
-
-function reloadAllCommands() {
-  fetch('/api/commands/reload', { method: 'POST' })
-    .then(function(r) { return r.json(); })
-    .then(function(d) {
-      loadCustomCommandsList();
-      alert(d && d.ok ? ('✅ Commands reloaded! Total: ' + (d.totalCommands || 0)) : ('❌ ' + (d && d.error || 'Reload failed')));
-    })
-    .catch(function() {});
-}
-
-function reconnectSession(sessionId) {
-  fetch('/api/sessions/reconnect', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId: sessionId })
-  }).then(refresh).catch(function() {});
-}
-
-function logoutSession(sessionId) {
-  if (!confirm('Logout and remove session ' + sessionId + '?')) return;
-  fetch('/api/sessions/logout', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId: sessionId })
-  }).then(refresh).catch(function() {});
-}
-
-function clearAllCache() {
-  var btn = document.getElementById('clearCacheBtn');
-  btn.disabled = true;
-  btn.textContent = '⏳ Clearing...';
-  fetch('/api/cache/clear', { method: 'POST' })
-    .then(function(r) { return r.json(); })
-    .then(function() {
-      lastVvSig = '';
-      lastAdSig = '';
-      refresh();
-      btn.textContent = '✅ Cleared!';
-      setTimeout(function() {
-        btn.disabled = false;
-        btn.textContent = '🧹 Clear Cache';
-      }, 1800);
-    })
-    .catch(function() {
-      btn.disabled = false;
-      btn.textContent = '🧹 Clear Cache';
-    });
-}
-
-var cachedAllCmdNames = [];
-function toggleCmdBrowser() {
-  var box = document.getElementById('allCmdsBrowserBox');
-  box.classList.toggle('hidden');
-  if (!box.classList.contains('hidden')) filterCmdBrowser();
-}
-function filterCmdBrowser() {
-  var q = (document.getElementById('cmdSearchInput').value || '').trim().toLowerCase();
-  var filtered = q ? cachedAllCmdNames.filter(function(n) { return n.indexOf(q) !== -1; }) : cachedAllCmdNames;
-  document.getElementById('browserCmdCount').textContent = filtered.length;
-  document.getElementById('allCmdsGrid').innerHTML = filtered.slice(0, 400).map(function(n) {
-    return '<span class="cmd-chip">.' + esc(n) + '</span>';
-  }).join('') + (filtered.length > 400 ? '<span class="sub"> ...and ' + (filtered.length - 400) + ' more (use search)</span>' : '');
-}
-function openAddCmdModal() {
-  document.getElementById('addCmdStatus').textContent = '';
-  document.getElementById('addCmdModal').classList.remove('hidden');
-  document.getElementById('newCmdName').focus();
-}
-
-function closeAddCmdModal() {
-  document.getElementById('addCmdModal').classList.add('hidden');
-}
-
-function loadCustomCommandsList() {
-  fetch('/api/commands/list?_=' + Date.now())
-    .then(function(r) { return r.json(); })
-    .then(function(d) {
-      if (!d || !d.ok) return;
-      document.getElementById('totalCmdCount').textContent = d.totalCommands || 0;
-      if (Array.isArray(d.allCommandNames)) { cachedAllCmdNames = d.allCommandNames; }
-      var list = Array.isArray(d.customCommands) ? d.customCommands : [];
-      document.getElementById('customCmdCount').textContent = list.length;
-      var box = document.getElementById('customCmdsListBox');
-      var container = document.getElementById('customCmdsList');
-      if (!list.length) {
-        box.classList.add('hidden');
-        container.innerHTML = '';
-        return;
-      }
-      window.__cachedCustomCmds = list;
-      box.classList.remove('hidden');
-      container.innerHTML = list.map(function(c) {
-        return '<div class="custom-cmd-item">' +
-          '<div>' +
-            '<b>.' + esc(c.name) + '</b> <span class="tag tag-type">' + esc(c.category || 'custom') + '</span>' +
-            '<div class="sub">' + esc(c.description || '') + '</div>' +
-          '</div>' +
-          '<div style="display:flex;gap:6px;">' +
-            '<button class="btn btn-sm" onclick="editCustomCmd(\\'' + esc(c.name) + '\\')">✏️ Edit</button>' +
-            '<button class="btn btn-rose btn-sm" onclick="deleteCustomCmd(\\'' + esc(c.name) + '\\')">🗑️ Delete</button>' +
-          '</div>' +
-        '</div>';
-      }).join('');
-    })
-    .catch(function() {});
-}
-
-function saveNewCommand() {
-  var name = document.getElementById('newCmdName').value.trim();
-  var category = document.getElementById('newCmdCat').value;
-  var description = document.getElementById('newCmdDesc').value.trim();
-  var code = document.getElementById('newCmdCode').value;
-  var st = document.getElementById('addCmdStatus');
-  var btn = document.getElementById('saveNewCmdBtn');
-
-  if (!name) { st.style.color = 'var(--rose)'; st.textContent = '❌ Please enter a command name.'; return; }
-  if (!code.trim()) { st.style.color = 'var(--rose)'; st.textContent = '❌ Please paste the command code.'; return; }
-
-  btn.disabled = true;
-  st.style.color = 'var(--amber)';
-  st.textContent = '⏳ Compiling & activating command...';
-
-  fetch('/api/commands/add', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: name, category: category, description: description, code: code })
-  })
-    .then(function(r) { return r.json(); })
-    .then(function(d) {
-      btn.disabled = false;
-      if (d && d.ok) {
-        st.style.color = 'var(--emerald)';
-        st.textContent = '✅ Command .' + d.command.name + ' saved & active in bot and .menu!';
-        document.getElementById('newCmdName').value = '';
-        document.getElementById('newCmdDesc').value = '';
-        document.getElementById('newCmdCode').value = '';
-        loadCustomCommandsList();
-        setTimeout(closeAddCmdModal, 900);
-      } else {
-        st.style.color = 'var(--rose)';
-        st.textContent = '❌ ' + ((d && d.error) || 'Failed to save command');
-      }
-    })
-    .catch(function(err) {
-      btn.disabled = false;
-      st.style.color = 'var(--rose)';
-      st.textContent = '❌ Network error: ' + err.message;
-    });
-}
-
-function deleteCustomCmd(name) {
-  if (!confirm('Delete custom command .' + name + '?')) return;
-  fetch('/api/commands/delete', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: name })
-  }).then(loadCustomCommandsList).catch(function() {});
-}
-
-function editCustomCmd(name) {
-  var list = window.__cachedCustomCmds || [];
-  var item = list.find(function(c) { return c.name === name; });
-  if (!item) return;
-  document.getElementById('newCmdName').value = item.name || '';
-  document.getElementById('newCmdCat').value = item.category || 'custom';
-  document.getElementById('newCmdDesc').value = item.description || '';
-  document.getElementById('newCmdCode').value = item.code || '';
-  document.getElementById('addCmdStatus').textContent = '';
-  document.getElementById('addCmdModal').classList.remove('hidden');
-}
-
-function openEditFileModal() {
-  document.getElementById('editFileStatus').textContent = '';
-  document.getElementById('editFileModal').classList.remove('hidden');
-  fetch('/api/files/list?_=' + Date.now())
-    .then(function(r) { return r.json(); })
-    .then(function(d) {
-      if (!d || !d.ok) return;
-      var sel = document.getElementById('editFileSelect');
-      var prev = sel.value;
-      sel.innerHTML = (d.files || []).map(function(f) {
-        return '<option value="' + esc(f) + '">' + esc(f) + '</option>';
-      }).join('');
-      if (prev && (d.files || []).indexOf(prev) !== -1) sel.value = prev;
-      else if ((d.files || []).indexOf('commands/bug.js') !== -1) sel.value = 'commands/bug.js';
-      loadSelectedFile();
-    })
-    .catch(function() {});
-}
-
-function closeEditFileModal() {
-  document.getElementById('editFileModal').classList.add('hidden');
-}
-
-function loadSelectedFile() {
-  var file = document.getElementById('editFileSelect').value;
-  var st = document.getElementById('editFileStatus');
-  if (!file) return;
-  st.style.color = 'var(--amber)';
-  st.textContent = '⏳ Loading ' + file + '...';
-  fetch('/api/files/read?file=' + encodeURIComponent(file) + '&_=' + Date.now())
-    .then(function(r) { return r.json(); })
-    .then(function(d) {
-      if (d && d.ok) {
-        document.getElementById('editFileCode').value = d.content || '';
-        st.style.color = 'var(--muted)';
-        st.textContent = 'Loaded ' + file + ' (' + (d.content || '').length + ' chars)';
-      } else {
-        st.style.color = 'var(--rose)';
-        st.textContent = '❌ ' + ((d && d.error) || 'Failed to load file');
-      }
-    })
-    .catch(function(err) {
-      st.style.color = 'var(--rose)';
-      st.textContent = '❌ ' + err.message;
-    });
-}
-
-function saveEditedFile() {
-  var file = document.getElementById('editFileSelect').value;
-  var content = document.getElementById('editFileCode').value;
-  var st = document.getElementById('editFileStatus');
-  var btn = document.getElementById('saveEditFileBtn');
-  if (!file) return;
-  btn.disabled = true;
-  st.style.color = 'var(--amber)';
-  st.textContent = '⏳ Validating syntax, saving & hot-reloading...';
-  fetch('/api/files/save', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ file: file, content: content })
-  })
-    .then(function(r) { return r.json(); })
-    .then(function(d) {
-      btn.disabled = false;
-      if (d && d.ok) {
-        st.style.color = 'var(--emerald)';
-        st.textContent = '✅ Saved ' + file + ' & reloaded ' + (d.reloadedModules || 0) + ' modules (' + (d.totalCommands || 0) + ' commands)!';
-        loadCustomCommandsList();
-      } else {
-        st.style.color = 'var(--rose)';
-        st.textContent = '❌ ' + ((d && d.error) || 'Failed to save file');
-      }
-    })
-    .catch(function(err) {
-      btn.disabled = false;
-      st.style.color = 'var(--rose)';
-      st.textContent = '❌ Network error: ' + err.message;
-    });
-}
-
-refresh();
-loadCustomCommandsList();
-setInterval(refresh, 2500);
-</script>
-</body>
-</html>`;
-}
-
 function startWebServer() {
-    const server = http.createServer((req, res) => {
-        const [rawUrlPath, queryStr] = (req.url || '/').split('?');
-        const urlPath = (rawUrlPath || '/').replace(/\/+$/, '') || '/';
-        const searchParams = new URLSearchParams(queryStr || '');
-        res.setHeader('Access-Control-Allow-Origin', '*');
-        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
-
-        if (req.method === 'OPTIONS') {
-            res.writeHead(204);
-            return res.end();
-        }
-        if (req.method === 'GET' && (urlPath === '/health' || urlPath === '/healthz')) {
-            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-            return res.end(JSON.stringify({ ok: true, status: 'up', uptimeSec: Math.floor((Date.now() - BOT_START_TIME) / 1000) }));
-        }
-        if (req.method === 'GET' && urlPath === '/') {
-            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-            return res.end(getDashboardHtml());
-        }
-        if (req.method === 'GET' && urlPath === '/api/status') {
-            const reqSession = searchParams.get('session') || '';
-            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-            return res.end(JSON.stringify(getCombinedStatsPayload(reqSession)));
-        }
-        if (req.method === 'POST' && urlPath === '/api/cache/clear') {
-            try {
-                clearGlobalSessionCaches();
-                clearViewOnceCache();
-                clearAntiDeleteCache();
-
-                if (typeof global.gc === 'function') {
-                    try { global.gc(); } catch (_) {}
-                }
-
-                res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-                return res.end(JSON.stringify({
-                    ok: true,
-                    ramMB: Number((process.memoryUsage().heapUsed / 1024 / 1024).toFixed(1))
-                }));
-            } catch (err) {
-                res.writeHead(500, { 'Content-Type': 'application/json' });
-                return res.end(JSON.stringify({ ok: false, error: err.message || 'Cache clear failed' }));
-            }
-        }
-        if (req.method === 'GET' && (urlPath.startsWith('/api/media/vv/') || urlPath.startsWith('/api/media/ad/') || urlPath.startsWith('/api/media/status/'))) {
-            const isVv = urlPath.startsWith('/api/media/vv/');
-            const isAd = urlPath.startsWith('/api/media/ad/');
-            const prefixLen = isVv ? '/api/media/vv/'.length : (isAd ? '/api/media/ad/'.length : '/api/media/status/'.length);
-            let rawName = '';
-            try { rawName = decodeURIComponent(urlPath.slice(prefixLen)); } catch (_) { rawName = ''; }
-            const safeName = path.basename(rawName);
-            const baseDir = isVv ? VV_MEDIA_DIR : (isAd ? ANTIDELETE_MEDIA_DIR : STATUS_MEDIA_DIR);
-            const filePath = path.join(baseDir, safeName);
-            if (!safeName || safeName.endsWith('.meta.json') || !fs.existsSync(filePath)) {
-                res.writeHead(404, { 'Content-Type': 'text/plain' });
-                return res.end('Media not found');
-            }
-            const ext = path.extname(safeName).toLowerCase();
-            const mimeMap = {
-                '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
-                '.webp': 'image/webp', '.gif': 'image/gif', '.mp4': 'video/mp4',
-                '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.mp3': 'audio/mpeg',
-                '.pdf': 'application/pdf', '.bin': 'application/octet-stream'
-            };
-            const mime = mimeMap[ext] || 'application/octet-stream';
-            const stat = fs.statSync(filePath);
-            const isDownload = String(req.url || '').includes('download=1');
-            const headers = {
-                'Content-Type': mime,
-                'Accept-Ranges': 'bytes',
-                'Cache-Control': 'no-store'
-            };
-            if (isDownload) {
-                headers['Content-Disposition'] = `attachment; filename="${safeName}"`;
-            }
-            const range = req.headers.range;
-            if (range && !isDownload) {
-                const m = /^bytes=(\d*)-(\d*)$/.exec(range);
-                const start = m && m[1] ? Number(m[1]) : 0;
-                const end = m && m[2] ? Math.min(Number(m[2]), stat.size - 1) : stat.size - 1;
-                if (start <= end && start < stat.size) {
-                    res.writeHead(206, {
-                        ...headers,
-                        'Content-Range': `bytes ${start}-${end}/${stat.size}`,
-                        'Content-Length': (end - start) + 1
-                    });
-                    return fs.createReadStream(filePath, { start, end }).pipe(res);
-                }
-            }
-            res.writeHead(200, { ...headers, 'Content-Length': stat.size });
-            return fs.createReadStream(filePath).pipe(res);
-        }
-        if (req.method === 'GET' && urlPath.startsWith('/api/vault/ad-text/')) {
-            let id = '';
-            try { id = decodeURIComponent(urlPath.slice('/api/vault/ad-text/'.length)); } catch (_) { id = ''; }
-            const item = global.antiDeleteVault instanceof Map ? global.antiDeleteVault.get(id) : null;
-            if (!item) {
-                res.writeHead(404, { 'Content-Type': 'text/plain' });
-                return res.end('Not found');
-            }
-            const content = `Sender: ${item.sender || item.senderNumber || 'Unknown'}\nChat: ${item.chat || ''}\nTime: ${new Date(item.time || Date.now()).toISOString()}\n\n${item.text || ''}\n`;
-            res.writeHead(200, {
-                'Content-Type': 'text/plain; charset=utf-8',
-                'Content-Disposition': `attachment; filename="deleted-${id.replace(/[^A-Za-z0-9._-]/g, '_')}.txt"`
-            });
-            return res.end(content);
-        }
-        if (req.method === 'GET' && (urlPath === '/api/pair' || urlPath === '/pair')) {
-            (async () => {
-                try {
-                    const rawPhone = String(searchParams.get('phone') || searchParams.get('number') || '').trim();
-                    const botName = String(searchParams.get('botName') || '').trim().slice(0, 60);
-                    const ownerName = String(searchParams.get('ownerName') || '').trim().slice(0, 60);
-                    if (!rawPhone) {
-                        res.writeHead(400, { 'Content-Type': 'application/json' });
-                        return res.end(JSON.stringify({ ok: false, error: 'Phone number is required (?phone=923...)' }));
-                    }
-                    const pairInfo = await SessionManager.requestOnDemandPairingCode(rawPhone, { botName, ownerName });
-                    const savedBrand = getSessionBrandSafe(pairInfo.sessionId || pairInfo.phone);
-                    if (!res.writableEnded) {
-                        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-                        res.end(JSON.stringify({
-                            ok: true,
-                            sessionId: pairInfo.sessionId,
-                            phone: pairInfo.phone,
-                            botName: savedBrand.name,
-                            ownerName: savedBrand.ownerName,
-                            code: pairInfo.code,
-                            expiresInSec: 120
-                        }));
-                    }
-                } catch (err) {
-                    if (!res.writableEnded) {
-                        res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-                        res.end(JSON.stringify({ ok: false, error: err.message || 'Pairing failed' }));
-                    }
-                }
-            })();
-            return;
-        }
-        if (req.method === 'POST' && (urlPath === '/api/pair' || urlPath === '/pair')) {
-            let raw = '';
-            req.on('data', (c) => { raw += c; if (raw.length > 65536) req.destroy(); });
-            req.on('end', async () => {
-                try {
-                    const body = raw ? JSON.parse(raw) : {};
-                    const rawPhone = String(body.phone || body.number || body.mobile || '').trim();
-                    const botName = String(body.botName || '').trim().slice(0, 60);
-                    const ownerName = String(body.ownerName || '').trim().slice(0, 60);
-                    if (!rawPhone) {
-                        res.writeHead(400, { 'Content-Type': 'application/json' });
-                        return res.end(JSON.stringify({ ok: false, error: 'Phone number is required.' }));
-                    }
-                    const pairInfo = await SessionManager.requestOnDemandPairingCode(rawPhone, { botName, ownerName });
-                    const savedBrand = getSessionBrandSafe(pairInfo.sessionId || pairInfo.phone);
-                    if (!res.writableEnded) {
-                        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-                        res.end(JSON.stringify({
-                            ok: true,
-                            sessionId: pairInfo.sessionId,
-                            phone: pairInfo.phone,
-                            botName: savedBrand.name,
-                            ownerName: savedBrand.ownerName,
-                            code: pairInfo.code,
-                            expiresInSec: 120
-                        }));
-                    }
-                } catch (err) {
-                    if (!res.writableEnded) {
-                        res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-                        res.end(JSON.stringify({ ok: false, error: err.message || 'Pairing failed' }));
-                    }
-                }
-            });
-            return;
-        }
-        if (req.method === 'POST' && urlPath === '/api/sessions/reconnect-all') {
-            (async () => {
-                try {
-                    const storedIds = SessionManager.discoverStoredSessionIds();
-                    let count = 0;
-                    for (const sid of storedIds) {
-                        const sess = SessionManager.createSessionInstance(sid);
-                        if (sess && sess.connectionStatus !== 'open' && !sess.isStarting) {
-                            SessionManager.startSession(sess);
-                            count++;
-                        }
-                    }
-                    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-                    res.end(JSON.stringify({ ok: true, count, totalStored: storedIds.length }));
-                } catch (err) {
-                    res.writeHead(400, { 'Content-Type': 'application/json' });
-                    res.end(JSON.stringify({ ok: false, error: err.message || 'Reconnect all failed' }));
-                }
-            })();
-            return;
-        }
-        if (req.method === 'POST' && urlPath === '/api/commands/reload') {
-            try {
-                const reg = require('./lib/registry');
-                const info = reg.reloadAllCommandModules();
-                res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-                return res.end(JSON.stringify({ ok: true, ...info }));
-            } catch (err) {
-                res.writeHead(500, { 'Content-Type': 'application/json' });
-                return res.end(JSON.stringify({ ok: false, error: err.message || 'Reload failed' }));
-            }
-        }
-        if (req.method === 'GET' && urlPath === '/api/files/list') {
-            try {
-                const reg = require('./lib/registry');
-                res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-                return res.end(JSON.stringify({ ok: true, files: reg.listEditableFiles() }));
-            } catch (err) {
-                res.writeHead(500, { 'Content-Type': 'application/json' });
-                return res.end(JSON.stringify({ ok: false, error: err.message || 'Failed to list files' }));
-            }
-        }
-        if (req.method === 'GET' && urlPath === '/api/files/read') {
-            try {
-                const reg = require('./lib/registry');
-                const data = reg.readEditableFile(searchParams.get('file') || '');
-                res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-                return res.end(JSON.stringify({ ok: true, ...data }));
-            } catch (err) {
-                res.writeHead(400, { 'Content-Type': 'application/json' });
-                return res.end(JSON.stringify({ ok: false, error: err.message || 'Failed to read file' }));
-            }
-        }
-        if (req.method === 'POST' && urlPath === '/api/files/save') {
-            let raw = '';
-            req.on('data', (c) => { raw += c; if (raw.length > 1048576) req.destroy(); });
-            req.on('end', () => {
-                try {
-                    const body = raw ? JSON.parse(raw) : {};
-                    const reg = require('./lib/registry');
-                    const result = reg.saveEditableFile(body.file, body.content);
-                    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-                    res.end(JSON.stringify(result));
-                } catch (err) {
-                    res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-                    res.end(JSON.stringify({ ok: false, error: err.message || 'Failed to save file' }));
-                }
-            });
-            return;
-        }
-        if (req.method === 'POST' && urlPath === '/api/sessions/reconnect') {
-            let raw = '';
-            req.on('data', (c) => { raw += c; if (raw.length > 65536) req.destroy(); });
-            req.on('end', async () => {
-                try {
-                    const body = raw ? JSON.parse(raw) : {};
-                    const sessionId = await SessionManager.reconnectSession(body.sessionId || body.phone || '');
-                    res.writeHead(200, { 'Content-Type': 'application/json' });
-                    res.end(JSON.stringify({ ok: true, sessionId }));
-                } catch (err) {
-                    res.writeHead(400, { 'Content-Type': 'application/json' });
-                    res.end(JSON.stringify({ ok: false, error: err.message || 'Reconnect failed' }));
-                }
-            });
-            return;
-        }
-        if (req.method === 'GET' && (urlPath === '/api/commands/list' || urlPath === '/api/commands')) {
-            try {
-                const reg = require('./lib/registry');
-                res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-                return res.end(JSON.stringify({
-                    ok: true,
-                    totalEntries: reg.getAllCommands().length,
-                    totalCommands: reg.getTotalCommandNamesCount(),
-                    allCommandNames: Array.from(reg.COMMANDS.keys()),
-                    customCommands: reg.listCustomCommands(),
-                    categories: reg.getCategories()
-                }));
-            } catch (err) {
-                res.writeHead(500, { 'Content-Type': 'application/json' });
-                return res.end(JSON.stringify({ ok: false, error: err.message || 'Failed to list commands' }));
-            }
-        }
-        if (req.method === 'POST' && urlPath === '/api/commands/add') {
-            let raw = '';
-            req.on('data', (c) => { raw += c; if (raw.length > 262144) req.destroy(); });
-            req.on('end', () => {
-                try {
-                    const body = raw ? JSON.parse(raw) : {};
-                    const reg = require('./lib/registry');
-                    const entry = reg.addCustomCommand({
-                        name: body.name,
-                        aliases: body.aliases || [],
-                        category: body.category || 'custom',
-                        description: body.description || '',
-                        code: body.code
-                    });
-                    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-                    res.end(JSON.stringify({
-                        ok: true,
-                        command: { name: entry.name, category: entry.category, description: entry.description },
-                        totalEntries: reg.getAllCommands().length,
-                        totalCommands: reg.getTotalCommandNamesCount()
-                    }));
-                } catch (err) {
-                    res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-                    res.end(JSON.stringify({ ok: false, error: err.message || 'Failed to add command' }));
-                }
-            });
-            return;
-        }
-        if (req.method === 'POST' && urlPath === '/api/commands/delete') {
-            let raw = '';
-            req.on('data', (c) => { raw += c; if (raw.length > 65536) req.destroy(); });
-            req.on('end', () => {
-                try {
-                    const body = raw ? JSON.parse(raw) : {};
-                    const reg = require('./lib/registry');
-                    const deleted = reg.deleteCustomCommand(body.name);
-                    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-                    res.end(JSON.stringify({ ok: true, deleted }));
-                } catch (err) {
-                    res.writeHead(400, { 'Content-Type': 'application/json' });
-                    res.end(JSON.stringify({ ok: false, error: err.message || 'Failed to delete command' }));
-                }
-            });
-            return;
-        }
-        if (req.method === 'POST' && urlPath === '/api/sessions/logout') {
-            let raw = '';
-            req.on('data', (c) => { raw += c; if (raw.length > 65536) req.destroy(); });
-            req.on('end', async () => {
-                try {
-                    const body = raw ? JSON.parse(raw) : {};
-                    await SessionManager.logoutAndRemoveSession(body.sessionId || body.phone || '');
-                    res.writeHead(200, { 'Content-Type': 'application/json' });
-                    res.end(JSON.stringify({ ok: true }));
-                } catch (err) {
-                    res.writeHead(400, { 'Content-Type': 'application/json' });
-                    res.end(JSON.stringify({ ok: false, error: err.message || 'Logout failed' }));
-                }
-            });
-            return;
-        }
-        res.writeHead(404, { 'Content-Type': 'text/plain' });
-        res.end('Not Found');
-    });
-
-    server.on('error', (err) => {
-        logErr('WEB-SERVER', err);
-    });
-
-    server.listen(WEB_PORT, '0.0.0.0', () => {
-        console.log(`[SESSION] Web Control Panel listening on http://0.0.0.0:${WEB_PORT}`);
+    const webSystem = require('./web/index.js');
+    return webSystem.startWebServer({
+        BOT_TITLE,
+        OWNER_NAME,
+        WEB_PORT,
+        BOT_START_TIME,
+        VV_MEDIA_DIR,
+        ANTIDELETE_MEDIA_DIR,
+        STATUS_MEDIA_DIR,
+        SessionManager,
+        getBaileysPkg: () => BAILEYS_PKG,
+        getSessionBrandSafe,
+        getCombinedStatsPayload,
+        clearGlobalSessionCaches,
+        clearViewOnceCache,
+        clearAntiDeleteCache,
+        logErr
     });
 }
 
@@ -3151,6 +2015,7 @@ async function requestResendIfEmpty(session, sock, rawMsg) {
 async function startSession(session) {
     if (!session || session.isStarting) return;
     session.isStarting = true;
+    session.startingSince = Date.now();
 
     try {
         SessionManager.ensureSessionDirs(session);
@@ -3191,6 +2056,7 @@ async function startSession(session) {
             )
         );
 
+        sock.__aitmadSessionId = session.id;
         session.sock = sock;
 
         if (session.currentSessionSection === 'ANDROID') {
@@ -3273,8 +2139,12 @@ async function startSession(session) {
 
             if (connection === 'close') {
                 const wasManualClose = manualCloseSocks.has(sock);
+                if (session.sock && session.sock !== sock) {
+                    return;
+                }
                 if (session.sock === sock) session.sock = null;
                 session.isStarting = false;
+                session.startingSince = 0;
                 session.pairingRequested = false;
                 session.connectedAt = null;
                 SessionManager.syncShadowSession(session);
@@ -3347,6 +2217,8 @@ async function startSession(session) {
                     scheduleSessionReconnect(session, 2500);
                 }
             } else if (connection === 'open') {
+                if (session.sock && session.sock !== sock) return;
+                session.startingSince = 0;
                 session.consecutive401Count = 0;
                 session.consecutive405Count = 0;
                 if (session.currentSessionSection === 'CHROME_PAIR') {
@@ -3472,7 +2344,9 @@ async function startSession(session) {
                     try {
                         const normalized = normalizeMessage(lib, rawMsg, sock, session.messageCache);
                         if (!normalized) continue;
-                        await handleMessage(sock, normalized, upsert, null);
+                        Promise.resolve(handleMessage(sock, normalized, upsert, null)).catch((err) => {
+                            logErr(`HANDLE_MESSAGE:${session.id}`, err);
+                        });
                     } catch (err) {
                         logErr(`HANDLE_MESSAGE:${session.id}`, err);
                     }
@@ -3481,6 +2355,7 @@ async function startSession(session) {
         }
     } catch (err) {
         session.isStarting = false;
+        session.startingSince = 0;
         session.pairingRequested = false;
         logErr(`SESSION:${session.id}`, err);
         if (session.pendingPairWaiter) {
@@ -3503,10 +2378,10 @@ async function bootAllSessions() {
 
     if (storedIds.length > 0) {
         console.log(`[SESSION] Found ${storedIds.length} registered session(s): ${storedIds.join(', ')}`);
-        for (const id of storedIds) {
+        storedIds.forEach((id, idx) => {
             const session = SessionManager.createSessionInstance(id);
-            startSession(session);
-        }
+            setTimeout(() => startSession(session), idx * 400);
+        });
         return;
     }
 
@@ -3524,6 +2399,11 @@ bootAllSessions();
 setInterval(() => {
     try {
         for (const session of SessionManager.getAllSessions()) {
+            if (session.isStarting && session.connectionStatus !== 'open' && session.startingSince && (Date.now() - session.startingSince) > 90000) {
+                console.log(`[WATCHDOG][${session.id}] Clearing stuck starting lock (>90s)...`);
+                session.isStarting = false;
+                session.startingSince = 0;
+            }
             if (
                 SessionManager.isSessionRegistered(null, session.authDir) &&
                 (!session.sock || session.connectionStatus === 'close') &&
