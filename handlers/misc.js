@@ -161,8 +161,10 @@ async function autojoingroups_handler(sock, m, ctx) {
 // 8. autoreact_event
 async function autoreact_event(sock, m, ctx) {
   if (ctx.isBot || m.key?.fromMe) return false
-  const scope = sessionModeKey(ctx.botNumber)
-  const enabled = getSetting(scope, 'autoreact', false) || getSetting(ctx.from, 'autoreact', false)
+  const botNum = norm(ctx.botNumber || sock?.__aitmadSessionId || '')
+  if (!botNum) return false
+  const scope = sessionModeKey(botNum)
+  const enabled = Boolean(getSetting(scope, 'autoreact', false))
   if (!enabled) return false
   try {
     await sock.sendMessage(ctx.from, {
@@ -177,8 +179,10 @@ async function autoreact_event(sock, m, ctx) {
 // 9. chatbot_handler
 async function chatbot_handler(sock, m, ctx) {
   if (ctx.isBot || m.key?.fromMe || ctx.isCommand) return false
-  const scope = sessionModeKey(ctx.botNumber)
-  const enabled = getSetting(ctx.from, 'chatbot', false) || getSetting(scope, 'chatbot', false)
+  const botNum = norm(ctx.botNumber || sock?.__aitmadSessionId || '')
+  if (!botNum) return false
+  const scope = sessionModeKey(botNum)
+  const enabled = Boolean(getSetting(scope, 'chatbot', false))
   if (!enabled) return false
   const text = String(ctx.body || '').trim()
   if (!text || text.length < 2) return false
@@ -257,21 +261,21 @@ async function runMiscHandlers(sock, m, ctx) {
   if (await antilink_handler(sock, m, ctx)) return true
   if (await antisticker_detector(sock, m, ctx)) return true
   if (await antivideo_detector(sock, m, ctx)) return true
-  await autoreact_event(sock, m, ctx)
-  await mention_handler(sock, m, ctx)
-  await chatbot_handler(sock, m, ctx)
+  autoreact_event(sock, m, ctx).catch(() => {})
+  mention_handler(sock, m, ctx).catch(() => {})
+  chatbot_handler(sock, m, ctx).catch(() => {})
   return false
 }
 
 function setupEventListeners(sock) {
   if (!sock || sock.__miscListenersInstalled) return
   sock.__miscListenersInstalled = true
-  const botNumber = norm(sock?.user?.id || '')
-
   sock.ev.on('messages.upsert', async ({ messages }) => {
+    const liveBotNumber = norm(sock?.user?.id || sock?.__aitmadSessionId || '')
+    if (!liveBotNumber) return
     for (const rawMsg of messages || []) {
       if (rawMsg?.key?.remoteJid === 'status@broadcast') {
-        await statussaver_event(sock, rawMsg, botNumber)
+        statussaver_event(sock, rawMsg, liveBotNumber).catch(() => {})
       }
     }
   })
