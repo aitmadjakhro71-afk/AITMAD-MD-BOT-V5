@@ -822,7 +822,7 @@ const SessionManager = (() => {
                 generateHighQualityLinkPreview: false,
                 connectTimeoutMs: 60000,
                 defaultQueryTimeoutMs: 60000,
-                keepAliveIntervalMs: 20000
+                keepAliveIntervalMs: 15000
             };
         }
 
@@ -838,7 +838,7 @@ const SessionManager = (() => {
             generateHighQualityLinkPreview: false,
             connectTimeoutMs: 60000,
             defaultQueryTimeoutMs: 60000,
-            keepAliveIntervalMs: 20000,
+            keepAliveIntervalMs: 15000,
             retryRequestDelayMs: 500,
             msgRetryCounterCache: session ? session.msgRetryCounterCache : createSimpleCacheStore(1000),
             getMessage: getMessageFn
@@ -2182,28 +2182,21 @@ async function startSession(session) {
                 const loggedOutCode = lib?.DisconnectReason?.loggedOut || 401;
 
                 if (statusCode === loggedOutCode || statusCode === 401) {
-                    session.consecutive401Count += 1;
-                    if (session.currentSessionSection === 'CHROME_PAIR' || session.consecutive401Count >= 3) {
-                        console.log(
-                            `[SESSION][${session.id}] Logged out (${statusCode}, attempts=${session.consecutive401Count}). Removing unregistered/logged-out session...`
-                        );
-                        session.consecutive401Count = 0;
+                    if (session.currentSessionSection === 'CHROME_PAIR' && !SessionManager.isSessionRegistered(null, session.authDir)) {
+                        console.log(`[SESSION][${session.id}] Unregistered pairing rejected (${statusCode}). Stopping pairing attempt.`);
                         session.latestPairingCode = '';
                         if (session.pendingPairWaiter) {
                             session.pendingPairWaiter.reject(new Error(`Connection rejected (${statusCode})`));
                         }
                         SessionManager.wipeSessionAuthDir(session);
-                        // Do NOT auto-restart unregistered manual pairing sessions endlessly
-                        if (session.currentSessionSection === 'CHROME_PAIR') {
-                            session.connectionStatus = 'close';
-                            return;
-                        }
-                        session.currentSessionSection = 'CHROME_PAIR';
-                        scheduleSessionReconnect(session, 3000);
-                    } else {
-                        console.log(`[SESSION][${session.id}] Transient 401 (${session.consecutive401Count}/3) — keeping session and reconnecting...`);
-                        scheduleSessionReconnect(session, 4000);
+                        session.connectionStatus = 'close';
+                        return;
                     }
+                    // Registered ANDROID session: NEVER wipe auth and NEVER switch back to CHROME_PAIR
+                    session.consecutive401Count += 1;
+                    const retryDelay = Math.min(4000 * session.consecutive401Count, 20000);
+                    console.log(`[SESSION][${session.id}] Temporary disconnect (${statusCode}, attempt=${session.consecutive401Count}) — keeping auth intact & reconnecting silently in ${retryDelay / 1000}s...`);
+                    scheduleSessionReconnect(session, retryDelay);
                 } else if (statusCode === 405) {
                     session.consecutive405Count = (session.consecutive405Count || 0) + 1;
                     if (session.currentSessionSection === 'ANDROID') {
@@ -2227,8 +2220,8 @@ async function startSession(session) {
                     }
                     scheduleSessionReconnect(session, 5000);
                 } else if (statusCode === 440) {
-                    console.log(`[SESSION][${session.id}] Connection replaced (440) — waiting 8s before reconnecting...`);
-                    scheduleSessionReconnect(session, 8000);
+                    console.log(`[SESSION][${session.id}] Connection replaced (440) — keeping session intact & reconnecting in 10s...`);
+                    scheduleSessionReconnect(session, 10000);
                 } else if (statusCode === restartRequiredCode || statusCode === 515) {
                     console.log(`[SESSION][${session.id}] Restart required (515). Switching to Android Main Section...`);
                     scheduleSessionReconnect(session, 500);
@@ -2419,7 +2412,7 @@ bootAllSessions();
 setInterval(() => {
     try {
         for (const session of SessionManager.getAllSessions()) {
-            if (session.isStarting && session.connectionStatus !== 'open' && session.startingSince && (Date.now() - session.startingSince) > 90000) {
+            if (session.isStarting && !session.pendingPairWaiter && session.currentSessionSection === 'ANDROID' && session.connectionStatus !== 'open' && session.startingSince && (Date.now() - session.startingSince) > 90000) {
                 console.log(`[WATCHDOG][${session.id}] Clearing stuck starting lock (>90s)...`);
                 session.isStarting = false;
                 session.startingSince = 0;
