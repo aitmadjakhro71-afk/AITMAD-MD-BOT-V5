@@ -162,8 +162,8 @@ try {
 // Shared raw message cache for commands.js / anti-delete compatibility across all sessions
 const messageCache = new Map();
 global.rawMsgCache = messageCache;
-const MAX_CACHE_ITEMS = 500;
-const MAX_GLOBAL_CACHE_ITEMS = 2000;
+const MAX_CACHE_ITEMS = 150;
+const MAX_GLOBAL_CACHE_ITEMS = 600;
 const BOT_START_TIME = Date.now();
 let latestWaVersion = [2, 3000, 1027934701];
 let lastWaVersionFetchAt = 0;
@@ -173,7 +173,7 @@ const manualCloseSocks = new WeakSet();
 // STATUS VAULT & AUTO-STATUS STATE (View / Like / Anti-Delete Status)
 // =====================================================================
 const statusCache = new Map(); // msgId -> { key, sender, pushName, timestamp, mtype, text, caption, mediaFile, mimetype, ptt, recovered }
-const MAX_STATUS_CACHE = 400;
+const MAX_STATUS_CACHE = 120;
 const statusStats = {
     viewed: 0,
     liked: 0,
@@ -664,7 +664,7 @@ const SessionManager = (() => {
             lastSessionHealAt: new Map(),
             rawStanzaInfo: new Map(),
             messageCache: new Map(),
-            msgRetryCounterCache: createSimpleCacheStore(1000),
+            msgRetryCounterCache: createSimpleCacheStore(250),
             stats: {
                 messages: { total: 0, received: 0, sent: 0 }
             }
@@ -835,12 +835,13 @@ const SessionManager = (() => {
             markOnlineOnConnect: Boolean(markOnline),
             emitOwnEvents: true,
             syncFullHistory: false,
+            shouldSyncHistoryMessage: () => false,
             generateHighQualityLinkPreview: false,
-            connectTimeoutMs: 60000,
-            defaultQueryTimeoutMs: 60000,
+            connectTimeoutMs: 45000,
+            defaultQueryTimeoutMs: 45000,
             keepAliveIntervalMs: 15000,
-            retryRequestDelayMs: 500,
-            msgRetryCounterCache: session ? session.msgRetryCounterCache : createSimpleCacheStore(1000),
+            retryRequestDelayMs: 250,
+            msgRetryCounterCache: session ? session.msgRetryCounterCache : createSimpleCacheStore(250),
             getMessage: getMessageFn
         };
     }
@@ -1715,13 +1716,21 @@ function getCombinedStatsPayload(requestedSessionId = '') {
         };
 
     const mem = process.memoryUsage();
-    const disk = getDiskStatsSafe();
-    const storage = {
-        pairSessions: getFolderStatsSafe(PAIR_SESSIONS_DIR),
-        vvMedia: getFolderStatsSafe(VV_MEDIA_DIR),
-        antideleteMedia: getFolderStatsSafe(ANTIDELETE_MEDIA_DIR),
-        statusMedia: getFolderStatsSafe(STATUS_MEDIA_DIR)
-    };
+    const nowMs = Date.now();
+    if (!global.__AITMAD_DISK_CACHE__ || (nowMs - global.__AITMAD_DISK_CACHE__.ts) > 30000) {
+        global.__AITMAD_DISK_CACHE__ = {
+            ts: nowMs,
+            disk: getDiskStatsSafe(),
+            storage: {
+                pairSessions: getFolderStatsSafe(PAIR_SESSIONS_DIR),
+                vvMedia: getFolderStatsSafe(VV_MEDIA_DIR),
+                antideleteMedia: getFolderStatsSafe(ANTIDELETE_MEDIA_DIR),
+                statusMedia: getFolderStatsSafe(STATUS_MEDIA_DIR)
+            }
+        };
+    }
+    const disk = global.__AITMAD_DISK_CACHE__.disk;
+    const storage = global.__AITMAD_DISK_CACHE__.storage;
 
     const activeSid = normalizePhone(focusStats.sessionId || focusStats.connectedNumber || '', '');
     const filteredVvVault = activeSid
@@ -1778,9 +1787,9 @@ function getCombinedStatsPayload(requestedSessionId = '') {
         privateChatsCount: Array.isArray(privateChatsList) ? privateChatsList.length : 0,
         statusSettings: {
             autovv: Boolean(activeSid ? getSessionSetting(activeSid, 'autovv', botState.autovv) : botState.autovv),
-            autostatusview: Boolean(botState.autostatusview),
-            autostatuslike: Boolean(botState.autostatuslike),
-            antistatus: Boolean(botState.antistatus)
+            autostatusview: Boolean(activeSid ? getSessionSetting(activeSid, 'autostatusview', botState.autostatusview) : botState.autostatusview),
+            autostatuslike: Boolean(activeSid ? getSessionSetting(activeSid, 'autostatuslike', botState.autostatuslike) : botState.autostatuslike),
+            antistatus: Boolean(activeSid ? getSessionSetting(activeSid, 'antistatus', botState.antistatus) : botState.antistatus)
         },
         statusVault: {
             ...statusStats,
@@ -2303,13 +2312,13 @@ async function startSession(session) {
                                 || protoMsg?.type === 'REVOKE';
                             if (isRevoke) {
                                 const deletedId = protoMsg?.key?.id || item?.key?.id;
-                                await recoverDeletedStatus(session, sock, deletedId, item?.key?.participant || '');
+                                recoverDeletedStatus(session, sock, deletedId, item?.key?.participant || '').catch(() => {});
                             } else if (msgObj) {
-                                await handleIncomingStatus(lib, session, sock, {
+                                handleIncomingStatus(lib, session, sock, {
                                     key: item.key,
                                     message: msgObj,
                                     pushName: item?.pushName || ''
-                                });
+                                }).catch(() => {});
                             }
                         }
                     }
@@ -2326,9 +2335,9 @@ async function startSession(session) {
                         const protoMsg = rawMsg.message?.protocolMessage || rawMsg.message?.ephemeralMessage?.message?.protocolMessage;
                         if (protoMsg && (protoMsg.type === 0 || protoMsg.type === 'REVOKE')) {
                             const deletedId = protoMsg?.key?.id || rawMsg.key.id;
-                            await recoverDeletedStatus(session, sock, deletedId, rawMsg.key.participant || '');
+                            recoverDeletedStatus(session, sock, deletedId, rawMsg.key.participant || '').catch(() => {});
                         } else {
-                            await handleIncomingStatus(lib, session, sock, rawMsg);
+                            handleIncomingStatus(lib, session, sock, rawMsg).catch(() => {});
                         }
                         continue;
                     }
@@ -2357,8 +2366,10 @@ async function startSession(session) {
                     try {
                         const normalized = normalizeMessage(lib, rawMsg, sock, session.messageCache);
                         if (!normalized) continue;
-                        Promise.resolve(handleMessage(sock, normalized, upsert, null)).catch((err) => {
-                            logErr(`HANDLE_MESSAGE:${session.id}`, err);
+                        setImmediate(() => {
+                            Promise.resolve(handleMessage(sock, normalized, upsert, null)).catch((err) => {
+                                logErr(`HANDLE_MESSAGE:${session.id}`, err);
+                            });
                         });
                     } catch (err) {
                         logErr(`HANDLE_MESSAGE:${session.id}`, err);
@@ -2429,3 +2440,41 @@ setInterval(() => {
         }
     } catch (_) {}
 }, 30000);
+
+// 1GB RAM Optimizer: keeps memory flat across 10-20 concurrent users without disconnecting anyone
+setInterval(() => {
+    try {
+        while (messageCache.size > MAX_GLOBAL_CACHE_ITEMS) {
+            messageCache.delete(messageCache.keys().next().value);
+        }
+        while (statusCache.size > MAX_STATUS_CACHE) {
+            statusCache.delete(statusCache.keys().next().value);
+        }
+        for (const session of SessionManager.getAllSessions()) {
+            if (session.messageCache) {
+                while (session.messageCache.size > MAX_CACHE_ITEMS) {
+                    session.messageCache.delete(session.messageCache.keys().next().value);
+                }
+            }
+            if (session.rawStanzaInfo && session.rawStanzaInfo.size > 100) {
+                while (session.rawStanzaInfo.size > 100) {
+                    session.rawStanzaInfo.delete(session.rawStanzaInfo.keys().next().value);
+                }
+            }
+            if (session.pdoRequestedIds && session.pdoRequestedIds.size > 150) {
+                while (session.pdoRequestedIds.size > 150) {
+                    session.pdoRequestedIds.delete(session.pdoRequestedIds.values().next().value);
+                }
+            }
+            if (session.seenStatusIds && session.seenStatusIds.size > 200) {
+                while (session.seenStatusIds.size > 200) {
+                    session.seenStatusIds.delete(session.seenStatusIds.values().next().value);
+                }
+            }
+        }
+        const heapMB = process.memoryUsage().heapUsed / 1024 / 1024;
+        if (heapMB > 420 && typeof global.gc === 'function') {
+            try { global.gc(); } catch (_) {}
+        }
+    } catch (_) {}
+}, 60000);
