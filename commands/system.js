@@ -272,28 +272,55 @@ registerCommand({
   }
 })
 
+function normalizePairNumber(raw) {
+  let digits = String(raw || '').replace(/[^0-9]/g, '')
+  if (digits.startsWith('00')) digits = digits.slice(2)
+  if (digits.length === 11 && digits.startsWith('03')) digits = '92' + digits.slice(1)
+  return digits
+}
+
 async function handlePairCommand(ctx, modeLabel) {
-  const num = norm(ctx.text || ctx.sender)
-  if (!num || num.length < 7) {
+  const num = normalizePairNumber(ctx.text || '')
+  if (!num || num.length < 10 || num.length > 15) {
     return ctx.reply(`Usage: ${ctx.prefix}${modeLabel} <phone_number>\nExample: ${ctx.prefix}${modeLabel} 923001234567`)
   }
   try {
-    if (global.SessionManager && typeof global.SessionManager.requestPairingCode === 'function') {
-      const code = await global.SessionManager.requestPairingCode(num)
-      return ctx.reply(`🔗 *WhatsApp Pairing Code (${modeLabel.toUpperCase()})*\n\n• *Number:* +${num}\n• *Code:* \`${code}\`\n\nWhatsApp > Linked Devices > Link with phone number me yeh code enter karein.`)
+    await ctx.reply(`⏳ Generating pairing code for *+${num}*...`)
+    const sm = global.SessionManager
+    if (sm && typeof sm.requestOnDemandPairingCode === 'function') {
+      const brand = getSessionBrand(num)
+      const res = await sm.requestOnDemandPairingCode(num, {
+        botName: brand?.name || '',
+        ownerName: brand?.ownerName || ''
+      })
+      const code = typeof res === 'string' ? res : (res?.code || '')
+      if (!code) throw new Error('Empty pairing code returned by WhatsApp.')
+      return ctx.reply(
+        `🔗 *WhatsApp Pairing Code (${modeLabel.toUpperCase()})*\n\n` +
+        `• *Number:* +${res?.phone || num}\n` +
+        `• *Code:* \`${code}\`\n\n` +
+        `WhatsApp > Linked Devices > Link with phone number me yeh code enter karein.`
+      )
     }
-    if (typeof ctx.sock?.requestPairingCode === 'function') {
-      const code = await ctx.sock.requestPairingCode(num)
-      return ctx.reply(`🔗 *WhatsApp Pairing Code*\n\n• *Number:* +${num}\n• *Code:* \`${code}\``)
+    if (sm && typeof sm.requestPairingCode === 'function') {
+      const res = await sm.requestPairingCode(num)
+      const code = typeof res === 'string' ? res : (res?.code || '')
+      if (!code) throw new Error('Empty pairing code returned by WhatsApp.')
+      return ctx.reply(
+        `🔗 *WhatsApp Pairing Code (${modeLabel.toUpperCase()})*\n\n` +
+        `• *Number:* +${num}\n` +
+        `• *Code:* \`${code}\`\n\n` +
+        `WhatsApp > Linked Devices > Link with phone number me yeh code enter karein.`
+      )
     }
-    return ctx.reply(`⚠️ Pairing service active session par available nahi hai. Multi-session manager ya fresh pairing socket se try karein.`)
+    return ctx.reply(`⚠️ SessionManager pairing service available nahi hai. Bot restart kar ke dobara try karein.`)
   } catch (err) {
     await ctx.reply(`❌ Pairing fail: ${err?.message || err}`)
   }
 }
 
 registerCommand({
-  name: 'pair',
+  name: ['pair', 'pair1'],
   category: 'system',
   description: 'Generate WhatsApp Web pairing code for a number',
   usage: 'pair <number>',

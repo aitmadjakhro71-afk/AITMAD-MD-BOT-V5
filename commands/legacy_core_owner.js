@@ -171,20 +171,29 @@ cmd('bio', async (ctx) => {
   }
 }, { category: 'owner', ownerOnly: true })
 
+cmd('autoreact', async (ctx) => {
+  if (!(await needOwner(ctx))) return
+  const scope = sessionModeKey(ctx.botNumber || ctx.sock?.__aitmadSessionId)
+  const arg = String(ctx.text || '').trim().toLowerCase()
+  const next = arg === 'on' ? true : (arg === 'off' ? false : !Boolean(getSetting(scope, 'autoreact', false)))
+  setSetting(scope, 'autoreact', next)
+  await ctx.reply(`✅ Auto-React (Your Session Only): *${next ? 'ON' : 'OFF'}*`)
+}, { category: 'owner', ownerOnly: true })
+
 cmd('autoreact-on', async (ctx) => {
-  if (!needOwner(ctx)) return
-  setSetting(sessionModeKey(ctx.botNumber), 'autoreact', true)
-  await ctx.reply('✅ Auto-React ON')
+  if (!(await needOwner(ctx))) return
+  setSetting(sessionModeKey(ctx.botNumber || ctx.sock?.__aitmadSessionId), 'autoreact', true)
+  await ctx.reply('✅ Auto-React ON (Your Session Only)')
 }, { category: 'owner', ownerOnly: true })
 
 cmd('autoreact-off', async (ctx) => {
-  if (!needOwner(ctx)) return
-  setSetting(sessionModeKey(ctx.botNumber), 'autoreact', false)
-  await ctx.reply('❌ Auto-React OFF')
+  if (!(await needOwner(ctx))) return
+  setSetting(sessionModeKey(ctx.botNumber || ctx.sock?.__aitmadSessionId), 'autoreact', false)
+  await ctx.reply('❌ Auto-React OFF (Your Session Only)')
 }, { category: 'owner', ownerOnly: true })
 
 cmd(['autoviewonce', 'autoviewsview', 'autolikestatus', 'statusseen', 'statusreact', 'autostatus', 'statusview', 'autoview', 'statuslike', 'autolike', 'antistatus', 'antideletestatus', 'antihijack', 'antibadword', 'wordlock', 'anti-call', 'autoreply'], async (ctx) => {
-  if (!needOwner(ctx)) return
+  if (!(await needOwner(ctx))) return
   const scope = sessionModeKey(ctx.botNumber)
   const keyMap = {
     autoviewonce: 'autovv',
