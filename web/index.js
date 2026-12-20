@@ -4,7 +4,70 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const zlib = require('zlib');
+const crypto = require('crypto');
 
+// Admin password: 'shah' (can also be overridden via Railway env var ADMIN_PASSWORD)
+const ADMIN_PASSWORD = String(process.env.ADMIN_PASSWORD || 'shah');
+const ADMIN_COOKIE_NAME = 'aitmad_admin_token';
+const validAdminTokens = new Set();
+
+function parseCookies(cookieHeader) {
+    const out = {};
+    String(cookieHeader || '').split(';').forEach((part) => {
+        const idx = part.indexOf('=');
+        if (idx === -1) return;
+        const k = part.slice(0, idx).trim();
+        const v = decodeURIComponent(part.slice(idx + 1).trim());
+        if (k) out[k] = v;
+    });
+    return out;
+}
+
+function getRequestAdminToken(req, searchParams) {
+    const hdr = String(req.headers['x-admin-token'] || '').trim();
+    if (hdr) return hdr;
+    const cookies = parseCookies(req.headers.cookie);
+    if (cookies[ADMIN_COOKIE_NAME]) return cookies[ADMIN_COOKIE_NAME];
+    if (searchParams && searchParams.get('token')) return String(searchParams.get('token')).trim();
+    return '';
+}
+
+function isAdminAuthenticated(req, searchParams) {
+    const token = getRequestAdminToken(req, searchParams);
+    return Boolean(token && validAdminTokens.has(token));
+}
+
+function getSettingSafe(scope, key, defVal) {
+    if (typeof global.getBotSetting === 'function') {
+        return global.getBotSetting(scope, key, defVal);
+    }
+    try {
+        const core = require(path.join(__dirname, '..', 'lib', 'core'));
+        if (typeof core.getSetting === 'function') return core.getSetting(scope, key, defVal);
+    } catch (_) {}
+    return defVal;
+}
+
+function setSettingSafe(scope, key, value) {
+    if (typeof global.setBotSetting === 'function') {
+        return global.setBotSetting(scope, key, value);
+    }
+    const core = require(path.join(__dirname, '..', 'lib', 'core'));
+    return core.setSetting(scope, key, value);
+}
+
+const TOGGLE_DEFINITIONS = [
+    { key: 'autovv', label: 'Auto View-Once', desc: 'Automatically recover view-once media & text', def: true },
+    { key: 'antidelete', label: 'Anti-Delete', desc: 'Recover deleted messages & media to inbox', def: true },
+    { key: 'autoreact', label: 'Auto-React', desc: 'Auto-react with emoji to incoming messages', def: false },
+    { key: 'autoread', label: 'Auto-Read', desc: 'Automatically mark incoming messages as read', def: false },
+    { key: 'autotyping', label: 'Auto-Typing', desc: 'Show typing indicator in active chats', def: false },
+    { key: 'autorecording', label: 'Auto-Recording', desc: 'Show voice recording indicator in chats', def: false },
+    { key: 'autostatusview', label: 'Auto-Status View', desc: 'Automatically view WhatsApp statuses', def: true },
+    { key: 'autostatuslike', label: 'Auto-Status Like', desc: 'Automatically react/like WhatsApp statuses', def: true },
+    { key: 'antistatus', label: 'Anti-Status Recovery', desc: 'Recover deleted WhatsApp statuses', def: true },
+    { key: 'chatbot', label: 'AI Chatbot', desc: 'Auto-reply with AI in chats', def: false }
+];
 
 // Pure-Node ZIP builder (no external npm packages required — works on any Railway container)
 const CRC32_TABLE = (() => {
@@ -52,6 +115,23 @@ function collectBotSourceFiles(rootDir) {
 
 function buildZipBuffer(rootDir) {
     const files = collectBotSourceFiles(rootDir);
+    if (global.STICKERS_DIR && fs.existsSync(global.STICKERS_DIR)) {
+        const sDir = path.resolve(global.STICKERS_DIR);
+        const rDir = path.resolve(rootDir);
+        if (!sDir.startsWith(rDir)) {
+            try {
+                for (const name of fs.readdirSync(sDir)) {
+                    const full = path.join(sDir, name);
+                    try {
+                        const st = fs.statSync(full);
+                        if (st.isFile() && st.size <= 5 * 1024 * 1024) {
+                            files.push({ full, rel: 'stickers/' + name });
+                        }
+                    } catch (_) {}
+                }
+            } catch (_) {}
+        }
+    }
     const localParts = [];
     const centralParts = [];
     let offset = 0;
@@ -125,838 +205,1548 @@ function getDashboardHtml(ctx = {}) {
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>${BOT_TITLE} — Control Studio</title>
+<title>${BOT_TITLE} — WhatsApp Control Deck</title>
 <style>
   :root {
-    --bg: #0c0a0e;
-    --bg-2: #141019;
-    --surface: rgba(24, 19, 31, 0.92);
-    --surface-2: rgba(35, 27, 46, 0.95);
-    --surface-hover: rgba(46, 36, 61, 0.95);
-    --ink: #faf7f2;
-    --muted: #b5a9c0;
-    --line: rgba(245, 158, 11, 0.20);
-    --line-soft: rgba(255, 255, 255, 0.08);
-    --gold: #f59e0b;
-    --gold-bright: #fbbf24;
-    --coral: #fb7185;
-    --mint: #10b981;
-    --mint-soft: rgba(16, 185, 129, 0.14);
-    --magenta: #d946ef;
-    --magenta-soft: rgba(217, 70, 239, 0.14);
-    --danger: #f43f5e;
-    --danger-soft: rgba(244, 63, 94, 0.14);
-    --radius: 18px;
+    --bg: #071117;
+    --bg-2: #0d1d26;
+    --panel: rgba(13, 28, 36, 0.92);
+    --panel-strong: #112530;
+    --panel-hover: #173442;
+    --border: rgba(45, 212, 191, 0.24);
+    --border-soft: rgba(148, 163, 184, 0.14);
+    --text: #f1f5f9;
+    --muted: #8fb0bd;
+    --cyan: #2dd4bf;
+    --sky: #34d399;
+    --blue: #00a884;
+    --emerald: #25d366;
+    --emerald-soft: rgba(37, 211, 102, 0.16);
+    --indigo: #6366f1;
+    --amber: #fbbf24;
+    --rose: #fb7185;
+    --rose-soft: rgba(251, 113, 133, 0.16);
+    --radius: 20px;
     --radius-sm: 12px;
+    --shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
   }
 
-  * { box-sizing: border-box; font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
-  html, body { margin: 0; padding: 0; min-height: 100vh; color: var(--ink); }
+  * { box-sizing: border-box; font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  html, body { margin: 0; padding: 0; width: 100%; min-height: 100vh; overflow-x: hidden; color: var(--text); }
   body {
     background:
-      radial-gradient(circle at 12% 8%, rgba(245, 158, 11, 0.14), transparent 34%),
-      radial-gradient(circle at 88% 12%, rgba(217, 70, 239, 0.12), transparent 32%),
-      radial-gradient(circle at 50% 92%, rgba(16, 185, 129, 0.10), transparent 38%),
-      linear-gradient(160deg, #0b080d 0%, #120d17 50%, #09070b 100%);
-    padding: 16px 14px 40px;
+      radial-gradient(960px 440px at -5% -10%, rgba(37, 211, 102, 0.22), transparent 58%),
+      radial-gradient(840px 420px at 105% -5%, rgba(45, 212, 191, 0.20), transparent 58%),
+      radial-gradient(720px 380px at 50% 105%, rgba(99, 102, 241, 0.18), transparent 60%),
+      linear-gradient(160deg, #071117 0%, #0b1b24 45%, #07131a 100%);
+    padding: 18px 14px 56px;
   }
 
-  .app { max-width: 1180px; margin: 0 auto; }
+  .hidden { display: none !important; }
+  .shell { width: 100%; max-width: 1220px; margin: 0 auto; }
 
-  /* TOP NAVBAR */
-  .topbar {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 22px;
-    padding: 16px 20px;
-    margin-bottom: 16px;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 14px;
-    backdrop-filter: blur(14px);
-    box-shadow: 0 18px 45px rgba(0, 0, 0, 0.45);
+  .header {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    padding: 15px 22px; margin-bottom: 18px;
+    background: linear-gradient(125deg, rgba(16, 40, 50, 0.92), rgba(10, 26, 36, 0.94));
+    border: 1px solid rgba(45, 212, 191, 0.30); border-radius: 22px;
+    box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,0.06); backdrop-filter: blur(18px);
   }
-  .brand-wrap { display: flex; align-items: center; gap: 13px; }
-  .brand-logo {
-    width: 46px; height: 46px; border-radius: 14px;
-    background: linear-gradient(135deg, var(--gold) 0%, var(--coral) 55%, var(--magenta) 100%);
-    display: grid; place-items: center; font-size: 22px; font-weight: 900; color: #160c00;
-    box-shadow: 0 8px 24px rgba(245, 158, 11, 0.35);
-    flex-shrink: 0;
+  .brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
+  .brand-orb {
+    width: 46px; height: 46px; border-radius: 15px; flex-shrink: 0;
+    background: linear-gradient(135deg, #25d366 0%, #00a884 48%, #0d9488 100%);
+    display: grid; place-items: center; font-weight: 900; font-size: 20px; color: #052014;
+    box-shadow: 0 8px 26px rgba(37, 211, 102, 0.40);
   }
-  .brand-title { font-size: 19px; font-weight: 900; letter-spacing: 0.4px; margin: 0; color: var(--ink); }
-  .brand-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
-  .brand-sub b { color: var(--gold-bright); }
+  .brand h1 { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: 0.2px; background: linear-gradient(90deg, #ecfdf5, #5eead4); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+  .header-actions { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
 
-  .top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
-  .status-pill {
-    display: inline-flex; align-items: center; gap: 7px;
-    padding: 8px 14px; border-radius: 999px; font-size: 12px; font-weight: 800;
-    background: var(--surface-2); border: 1px solid var(--line-soft); color: var(--muted);
+  .pill-live {
+    display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px;
+    border-radius: 999px; font-size: 12px; font-weight: 700;
+    background: var(--emerald-soft); color: #6ee7b7; border: 1px solid rgba(37, 211, 102, 0.42);
   }
-  .status-pill.live { color: #34d399; border-color: rgba(16, 185, 129, 0.45); background: var(--mint-soft); }
-  .status-pill.offline { color: #fb7185; border-color: rgba(244, 63, 94, 0.45); background: var(--danger-soft); }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 10px currentColor; }
-
-  /* NAV TABS */
-  .nav-tabs {
-    display: flex; flex-wrap: wrap; gap: 8px;
-    margin-bottom: 16px;
-    padding: 6px;
-    background: var(--surface);
-    border: 1px solid var(--line-soft);
-    border-radius: 16px;
-  }
-  .nav-tab {
-    flex: 1 1 130px;
-    border: 1px solid transparent;
-    background: transparent;
-    color: var(--muted);
-    font-weight: 800;
-    font-size: 13px;
-    padding: 11px 14px;
-    border-radius: 12px;
-    cursor: pointer;
-    transition: all 0.16s ease;
-  }
-  .nav-tab:hover { color: var(--ink); background: rgba(255, 255, 255, 0.04); }
-  .nav-tab.active {
-    background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(217, 70, 239, 0.16));
-    border-color: rgba(245, 158, 11, 0.45);
-    color: var(--gold-bright);
-    box-shadow: 0 4px 16px rgba(245, 158, 11, 0.15);
-  }
-
-  /* PANELS & CARDS */
-  .panel {
-    background: var(--surface);
-    border: 1px solid var(--line-soft);
-    border-radius: var(--radius);
-    padding: 20px;
-    margin-bottom: 16px;
-    backdrop-filter: blur(12px);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3);
-  }
-  .panel-accent { border-color: var(--line); }
-  .panel-head {
-    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-    gap: 10px; margin-bottom: 14px;
-  }
-  .panel-title { margin: 0; font-size: 15.5px; font-weight: 800; color: var(--gold-bright); letter-spacing: 0.2px; }
-  .muted { color: var(--muted); font-size: 12.5px; }
-
-  .kpi-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
-    gap: 12px;
-    margin-bottom: 16px;
-  }
-  .kpi {
-    background: linear-gradient(160deg, var(--surface-2) 0%, rgba(20, 15, 26, 0.96) 100%);
-    border: 1px solid var(--line-soft);
-    border-radius: 16px;
-    padding: 16px;
-    position: relative;
-    overflow: hidden;
-  }
-  .kpi::after {
-    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
-    background: linear-gradient(90deg, var(--gold), var(--magenta));
-    opacity: 0.7;
-  }
-  .kpi.mint::after { background: linear-gradient(90deg, var(--mint), #34d399); }
-  .kpi.coral::after { background: linear-gradient(90deg, var(--coral), var(--gold)); }
-  .kpi.magenta::after { background: linear-gradient(90deg, var(--magenta), var(--coral)); }
-  .kpi-label { font-size: 12px; color: var(--muted); font-weight: 600; }
-  .kpi-val { font-size: 24px; font-weight: 900; margin-top: 6px; color: var(--ink); }
-  .kpi-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
-
-  /* FORMS & BUTTONS */
-  .form-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-  input, select, textarea {
-    background: var(--surface-2);
-    color: var(--ink);
-    border: 1px solid var(--line-soft);
-    border-radius: var(--radius-sm);
-    padding: 12px 14px;
-    font-size: 13.5px;
-    outline: none;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
-  }
-  input:focus, select:focus, textarea:focus {
-    border-color: var(--gold);
-    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.15);
-  }
-  .form-row input { flex: 1; min-width: 190px; }
-  select, textarea { width: 100%; }
-  textarea.code-area {
-    min-height: 320px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 13px;
-    line-height: 1.55;
-    background: #09060c;
-    border-color: rgba(245, 158, 11, 0.25);
-    resize: vertical;
-  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 12px var(--emerald); animation: pulse 1.8s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
 
   .btn {
-    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
-    padding: 11px 16px;
-    font-size: 13px;
-    font-weight: 800;
-    cursor: pointer;
-    color: #160c00;
-    background: linear-gradient(135deg, var(--gold) 0%, var(--gold-bright) 100%);
-    transition: transform 0.12s ease, opacity 0.15s ease, box-shadow 0.15s ease;
+    border: 1px solid transparent; border-radius: 12px; padding: 9px 15px;
+    font-size: 12.8px; font-weight: 700; cursor: pointer; color: #fff;
+    display: inline-flex; align-items: center; gap: 6px; transition: all 0.18s ease;
   }
-  .btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(245, 158, 11, 0.28); }
-  .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-  .btn-sm { padding: 7px 12px; font-size: 11.5px; border-radius: 10px; }
-  .btn-mint { background: linear-gradient(135deg, #059669 0%, #10b981 100%); color: #fff; }
-  .btn-mint:hover:not(:disabled) { box-shadow: 0 8px 20px rgba(16, 185, 129, 0.28); }
-  .btn-magenta { background: linear-gradient(135deg, #a21caf 0%, #d946ef 100%); color: #fff; }
-  .btn-magenta:hover:not(:disabled) { box-shadow: 0 8px 20px rgba(217, 70, 239, 0.28); }
-  .btn-ghost { background: var(--surface-2); color: var(--ink); border-color: var(--line-soft); }
-  .btn-ghost:hover:not(:disabled) { background: var(--surface-hover); box-shadow: none; }
-  .btn-danger { background: var(--danger-soft); color: #fda4af; border-color: rgba(244, 63, 94, 0.4); }
-  .btn-danger:hover:not(:disabled) { background: var(--danger); color: #fff; box-shadow: 0 8px 20px rgba(244, 63, 94, 0.3); }
+  .btn:hover { transform: translateY(-1px); filter: brightness(1.08); }
+  .btn:active { transform: translateY(0); }
+  .btn-primary { background: linear-gradient(135deg, #25d366, #00a884); color: #052014; box-shadow: 0 8px 22px rgba(0, 168, 132, 0.35); }
+  .btn-ghost { background: rgba(45, 212, 191, 0.10); border-color: rgba(45, 212, 191, 0.30); color: #ccfbf1; }
+  .btn-emerald { background: linear-gradient(135deg, #10b981, #059669); color: #fff; }
+  .btn-danger { background: var(--rose-soft); border-color: rgba(251, 113, 133, 0.42); color: #fecdd3; }
+  .btn-sm { padding: 6px 11px; font-size: 11.8px; border-radius: 9px; }
 
-  /* PAIRING DISPLAY */
-  .pair-banner {
-    margin-top: 14px;
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
-    padding: 14px 18px;
-    border-radius: 14px;
-    background: linear-gradient(135deg, rgba(16, 185, 129, 0.10), rgba(245, 158, 11, 0.08));
-    border: 1px dashed rgba(245, 158, 11, 0.35);
+  .tabs {
+    display: flex; gap: 7px; flex-wrap: nowrap; overflow-x: auto; padding: 7px;
+    background: rgba(11, 25, 34, 0.88); border: 1px solid rgba(45, 212, 191, 0.22); border-radius: 16px;
+    margin-bottom: 18px; scrollbar-width: none; backdrop-filter: blur(12px);
   }
-  .pair-code {
-    font-size: 28px; font-weight: 900; letter-spacing: 5px;
-    color: var(--gold-bright); font-family: ui-monospace, monospace;
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    flex: 0 0 auto; border: 1px solid transparent; background: transparent; color: var(--muted);
+    padding: 10px 15px; border-radius: 11px; font-size: 12.8px; font-weight: 700; cursor: pointer;
+    white-space: nowrap; transition: all 0.18s;
+  }
+  .tab:hover { color: #ecfdf5; background: rgba(45, 212, 191, 0.10); }
+  .tab.active {
+    color: #041e13; background: linear-gradient(135deg, #34d399, #2dd4bf);
+    border-color: rgba(255,255,255,0.25); box-shadow: 0 6px 18px rgba(45, 212, 191, 0.30);
   }
 
-  /* TABLES */
+  .card {
+    background: linear-gradient(180deg, rgba(16, 36, 46, 0.92), rgba(11, 25, 33, 0.94));
+    border: 1px solid rgba(45, 212, 191, 0.22); border-radius: 20px;
+    padding: 20px; box-shadow: var(--shadow); margin-bottom: 16px; backdrop-filter: blur(12px);
+  }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .card-title { margin: 0; font-size: 16px; font-weight: 800; color: #f0fdfa; }
+  .card-sub { margin: 3px 0 0; font-size: 12.2px; color: var(--muted); }
+
+  .pair-hero {
+    max-width: 560px; margin: 30px auto 0;
+    background: linear-gradient(180deg, rgba(16, 36, 46, 0.96), rgba(10, 23, 31, 0.98));
+    border: 1px solid rgba(37, 211, 102, 0.32); border-radius: 24px;
+    padding: 30px 26px; box-shadow: var(--shadow); text-align: center;
+  }
+  .pair-hero h2 { margin: 0 0 8px; font-size: 24px; font-weight: 800; }
+  .pair-hero p { margin: 0 0 22px; color: var(--muted); font-size: 13.5px; line-height: 1.55; }
+  .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  input, select, textarea {
+    width: 100%; background: rgba(7, 17, 23, 0.92); color: var(--text);
+    border: 1px solid rgba(45, 212, 191, 0.28); border-radius: 11px;
+    padding: 11px 13px; font-size: 13.2px; outline: none; transition: border-color 0.16s, box-shadow 0.16s;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--emerald); box-shadow: 0 0 0 3px rgba(37, 211, 102, 0.18); }
+  textarea { resize: vertical; min-height: 120px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+  .pair-code-box {
+    margin-top: 18px; padding: 18px; border-radius: 15px;
+    background: rgba(37, 211, 102, 0.10); border: 1px dashed rgba(37, 211, 102, 0.50);
+  }
+  .pair-code-val { font-size: 32px; font-weight: 900; letter-spacing: 5px; color: #6ee7b7; margin: 8px 0; }
+
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 18px; }
+  .kpi {
+    background: linear-gradient(145deg, rgba(20, 46, 58, 0.92), rgba(11, 25, 34, 0.95));
+    border: 1px solid rgba(45, 212, 191, 0.25); border-radius: 18px; padding: 18px;
+    position: relative; overflow: hidden;
+  }
+  .kpi::after {
+    content: ""; position: absolute; right: -24px; top: -24px; width: 92px; height: 92px;
+    border-radius: 50%; background: radial-gradient(circle, rgba(45, 212, 191, 0.22), transparent 70%);
+  }
+  .kpi-label { font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.7px; }
+  .kpi-val { font-size: 27px; font-weight: 900; margin: 8px 0 4px; color: #ecfdf5; }
+  .kpi-sub { font-size: 11.8px; color: #5eead4; }
+
   .table-wrap { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { text-align: left; padding: 11px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); white-space: nowrap; }
-  th { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 700; }
-  tbody tr:hover { background: rgba(245, 158, 11, 0.05); }
-  tbody tr.selected-row { background: rgba(245, 158, 11, 0.11); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.8px; }
+  th, td { text-align: left; padding: 11px 10px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; }
+  th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
+  .badge { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .b-on { background: var(--emerald-soft); color: #6ee7b7; border: 1px solid rgba(37, 211, 102, 0.38); }
+  .b-off { background: var(--rose-soft); color: #fecdd3; border: 1px solid rgba(251, 113, 133, 0.35); }
+  .b-warn { background: rgba(251, 191, 36, 0.16); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.35); }
 
-  .badge {
-    display: inline-flex; align-items: center; gap: 5px;
-    padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800;
+  .toggle-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 11px; }
+  .toggle-card {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 13px 15px; border-radius: 14px; background: rgba(9, 22, 30, 0.85);
+    border: 1px solid var(--border-soft); transition: border-color 0.16s;
   }
-  .badge-mint { background: var(--mint-soft); color: #34d399; }
-  .badge-gold { background: rgba(245, 158, 11, 0.16); color: var(--gold-bright); }
-  .badge-danger { background: var(--danger-soft); color: #fda4af; }
-  .badge-magenta { background: var(--magenta-soft); color: #f0abfc; }
+  .toggle-card.is-on { border-color: rgba(37, 211, 102, 0.50); background: rgba(12, 38, 32, 0.72); }
+  .toggle-info b { display: block; font-size: 13px; color: var(--text); }
+  .toggle-info small { display: block; font-size: 11.2px; color: var(--muted); margin-top: 2px; }
+  .switch { position: relative; width: 42px; height: 23px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; cursor: pointer; inset: 0; background: #263944; border-radius: 999px; transition: 0.2s; }
+  .slider::before { content: ""; position: absolute; height: 17px; width: 17px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: 0.2s; }
+  .switch input:checked + .slider { background: linear-gradient(135deg, #25d366, #00a884); }
+  .switch input:checked + .slider::before { transform: translateX(19px); }
 
-  /* CHAT & VAULT UI */
-  .chat-shell {
-    background: #0f0b14;
-    border: 1px solid var(--line-soft);
-    border-radius: 16px;
-    padding: 14px;
-    max-height: 480px;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .chat-bubble {
-    background: var(--surface-2);
-    border: 1px solid var(--line-soft);
-    border-left: 3px solid var(--gold);
-    border-radius: 12px;
-    padding: 11px 14px;
-  }
-  .chat-bubble.deleted { border-left-color: var(--coral); }
-  .chat-bubble.viewonce { border-left-color: var(--mint); }
-  .chat-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--muted); margin-bottom: 6px; }
-  .chat-body { font-size: 13.5px; color: var(--ink); white-space: pre-wrap; word-break: break-word; }
+  .cat-bar { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 12px; }
+  .cat-pill { padding: 6px 12px; border-radius: 999px; font-size: 11.5px; font-weight: 700; cursor: pointer; border: 1px solid var(--border); background: rgba(9, 22, 30, 0.82); color: var(--muted); }
+  .cat-pill.active { background: rgba(45, 212, 191, 0.20); color: #ccfbf1; border-color: var(--cyan); }
+  .cmd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 11px; max-height: 540px; overflow-y: auto; padding-right: 4px; }
+  .cmd-card { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 12px 13px; border-radius: 13px; background: rgba(9, 22, 30, 0.85); border: 1px solid var(--border-soft); }
+  .cmd-card.disabled { opacity: 0.52; border-color: rgba(251, 113, 133, 0.30); }
+  .cmd-name { font-size: 13.5px; font-weight: 800; color: #5eead4; }
+  .cmd-cat { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); margin-left: 6px; }
+  .cmd-desc { font-size: 11.5px; color: var(--muted); margin-top: 3px; line-height: 1.38; }
 
-  .vault-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
-  .vault-card {
-    background: var(--surface-2);
-    border: 1px solid var(--line-soft);
-    border-radius: 14px;
-    padding: 14px;
-    display: flex; flex-direction: column; gap: 10px;
-  }
-  .vault-media img, .vault-media video { width: 100%; max-height: 230px; object-fit: contain; border-radius: 10px; background: #07050a; }
-  .vault-media audio { width: 100%; height: 38px; }
-  .vault-text {
-    background: #0b080f; border: 1px solid var(--line-soft);
-    border-radius: 10px; padding: 10px; font-size: 13px;
-    white-space: pre-wrap; word-break: break-word; max-height: 150px; overflow-y: auto;
-  }
-  .vault-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; }
+  .vault-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 13px; }
+  .vault-item { background: rgba(9, 22, 30, 0.88); border: 1px solid rgba(45, 212, 191, 0.22); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .vault-item img, .vault-item video { width: 100%; max-height: 240px; object-fit: contain; border-radius: 10px; background: #040a0e; }
+  .vault-text { font-size: 12.2px; color: var(--text); word-break: break-word; }
 
-  .cmd-grid { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; max-height: 260px; overflow-y: auto; }
-  .cmd-chip {
-    background: rgba(217, 70, 239, 0.12);
-    border: 1px solid rgba(217, 70, 239, 0.3);
-    color: #f5d0fe;
-    padding: 5px 11px;
-    border-radius: 9px;
-    font-size: 12px;
-    font-family: ui-monospace, monospace;
-  }
-  .custom-item {
-    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
-    background: var(--surface-2); border: 1px solid var(--line-soft);
-    border-radius: 12px; padding: 10px 14px; margin-top: 8px;
-  }
+  .modal-bg { position: fixed; inset: 0; background: rgba(4, 10, 14, 0.80); backdrop-filter: blur(8px); display: grid; place-items: center; padding: 16px; z-index: 90; }
+  .modal { width: 100%; max-width: 440px; background: #0f232e; border: 1px solid rgba(45, 212, 191, 0.35); border-radius: 20px; padding: 24px; box-shadow: var(--shadow); }
+  .modal h3 { margin: 0 0 6px; font-size: 18px; }
+  .toast { position: fixed; bottom: 20px; right: 20px; z-index: 120; background: #0f2b22; border: 1px solid #25d366; color: #ecfdf5; padding: 11px 16px; border-radius: 12px; font-size: 12.8px; font-weight: 700; box-shadow: var(--shadow); opacity: 0; transform: translateY(10px); pointer-events: none; transition: 0.22s; }
+  .toast.show { opacity: 1; transform: translateY(0); }
 
-  /* MODAL */
-  .modal-backdrop {
-    position: fixed; inset: 0; background: rgba(7, 4, 10, 0.85);
-    backdrop-filter: blur(8px);
-    display: flex; align-items: center; justify-content: center;
-    padding: 16px; z-index: 9999;
-  }
-  .modal-card {
-    width: 100%; max-width: 860px;
-    background: #140f1b;
-    border: 1px solid var(--line);
-    border-radius: 20px;
-    padding: 22px;
-    max-height: 92vh;
-    overflow-y: auto;
-    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.7);
-  }
-  .field-label { display: block; font-size: 12px; font-weight: 800; color: var(--gold-bright); margin: 12px 0 6px; text-transform: uppercase; letter-spacing: 0.4px; }
-  .hidden { display: none !important; }
-  .filter-select { width: auto; min-width: 230px; padding: 8px 12px; font-size: 12.5px; }
-  .sub-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .log-box { background: #050d12; border: 1px solid rgba(45, 212, 191, 0.20); border-radius: 13px; padding: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.6px; line-height: 1.5; color: #ccfbf1; max-height: 440px; overflow-y: auto; white-space: pre-wrap; word-break: break-word; }
+  .menu-style-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .menu-style-card { background: rgba(9, 22, 30, 0.85); border: 1px solid var(--border-soft); border-radius: 14px; padding: 14px; cursor: pointer; transition: 0.16s; }
+  .menu-style-card:hover { border-color: var(--cyan); }
+  .menu-style-card.selected { border-color: var(--emerald); background: rgba(37, 211, 102, 0.10); box-shadow: 0 0 0 1px rgba(37, 211, 102, 0.35); }
+  .menu-style-card b { font-size: 13.5px; display: block; color: var(--text); margin-bottom: 4px; }
+  .menu-style-card small { font-size: 11.5px; color: var(--muted); display: block; line-height: 1.4; }
+  .menu-style-preview { margin-top: 8px; background: #050d12; border-radius: 9px; padding: 8px 10px; font-family: ui-monospace, monospace; font-size: 10.5px; color: #5eead4; white-space: pre-wrap; }
 
-  /* TOAST */
-  .toast {
-    position: fixed; bottom: 20px; right: 20px; z-index: 10000;
-    background: #1f1729; border: 1px solid var(--gold); color: var(--ink);
-    padding: 12px 18px; border-radius: 12px; font-size: 13px; font-weight: 700;
-    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  .dir-path-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; background: #050d12; border: 1px solid var(--border-soft); border-radius: 10px; margin-bottom: 12px; font-size: 12.2px; }
+  .dir-crumb { color: var(--cyan); cursor: pointer; font-weight: 700; }
+  .dir-crumb:hover { text-decoration: underline; }
+  .dir-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+  .dir-item { display: flex; flex-direction: column; gap: 6px; padding: 11px 12px; border-radius: 12px; background: rgba(9, 22, 30, 0.85); border: 1px solid var(--border-soft); }
+  .dir-item-top { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .dir-item-name { font-size: 12.6px; font-weight: 700; word-break: break-word; color: var(--text); }
+  .dir-item-meta { font-size: 10.8px; color: var(--muted); }
+  .dir-item-actions { display: flex; gap: 6px; margin-top: 2px; }
+
+  .vault-row { display: flex; gap: 10px; align-items: center; }
+  .stat-line { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .muted { color: var(--muted); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .stk-mgr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; margin-top: 10px; max-height: 460px; overflow-y: auto; padding-right: 4px; }
+  .stk-mgr-card { background: rgba(9, 22, 30, 0.85); border: 1px solid var(--border-soft); border-radius: 12px; padding: 8px; text-align: center; }
+  .stk-mgr-card img, .stk-mgr-card video { width: 100%; height: 104px; object-fit: contain; border-radius: 8px; background: rgba(0,0,0,0.35); }
+  .stk-mgr-card audio { width: 100%; height: 32px; }
+  .stk-mgr-cmd { font-size: 12px; font-weight: 800; color: var(--cyan); }
+  .stk-mgr-tag { font-size: 10px; color: var(--muted); }
+  .brand-edit-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; margin-bottom: 0; }
+
+  .logo {
+    width: 46px; height: 46px; border-radius: 15px; flex-shrink: 0;
+    background: linear-gradient(135deg, #25d366 0%, #00a884 48%, #0d9488 100%);
+    display: grid; place-items: center; font-weight: 900; font-size: 20px; color: #052014;
+    box-shadow: 0 8px 26px rgba(37, 211, 102, 0.40);
+  }
+  .header-right { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+
+  .session-picker-wrap { margin-bottom: 14px; }
+  .session-picker-label { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: var(--cyan); margin-bottom: 8px; }
+  .session-picker-bar { display: flex; gap: 10px; flex-wrap: wrap; }
+  .session-pick-card {
+    display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 14px;
+    background: rgba(11, 27, 36, 0.9); border: 1px solid rgba(148, 163, 184, 0.24);
+    color: #f1f5f9; cursor: pointer; transition: all 0.16s ease; min-width: 190px; text-align: left;
+  }
+  .session-pick-card:hover { border-color: rgba(45, 212, 191, 0.6); background: #14303e; transform: translateY(-1px); }
+  .session-pick-card.active {
+    background: linear-gradient(135deg, rgba(37, 211, 102, 0.22), rgba(0, 168, 132, 0.18));
+    border-color: #25d366; box-shadow: 0 0 0 1px rgba(37, 211, 102, 0.4), 0 8px 22px rgba(0, 168, 132, 0.25);
+  }
+  .session-pick-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: #fb7185; }
+  .session-pick-dot.online { background: #25d366; box-shadow: 0 0 10px #25d366; }
+  .session-pick-name { font-size: 13px; font-weight: 800; color: #f8fafc; line-height: 1.2; }
+  .session-pick-num { font-size: 11px; color: #8fb0bd; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 2px; }
+  .session-lock-box {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    padding: 54px 20px; text-align: center; border: 1px dashed rgba(45, 212, 191, 0.35);
+    border-radius: 18px; background: rgba(9, 22, 30, 0.65); color: #cbd5e1;
+  }
+  .session-lock-box b { font-size: 15.5px; color: #f0fdfa; }
+  .session-lock-box span { font-size: 12.6px; color: #8fb0bd; max-width: 420px; }
+
+  .wa-filter-bar { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 12px; }
+  .wa-filter-pill { padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer; border: 1px solid rgba(148,163,184,0.22); background: #112530; color: #8fb0bd; transition: all .15s; }
+  .wa-filter-pill:hover { background: #173442; color: #f0fdfa; }
+  .wa-filter-pill.active { background: #25d366; color: #052014; border-color: #25d366; }
+
+  .chat-shell { display: grid; grid-template-columns: 340px minmax(0, 1fr); min-height: 600px; border: 1px solid rgba(45, 212, 191, 0.25); border-radius: 18px; overflow: hidden; background: #0c1921; box-shadow: 0 20px 52px rgba(0,0,0,0.52); }
+  .chat-sidebar { display: flex; flex-direction: column; border-right: 1px solid rgba(148,163,184,0.16); background: #0f2029; overflow: hidden; }
+  .chat-sidebar-top { padding: 12px; border-bottom: 1px solid rgba(148,163,184,0.14); background: #132935; display: flex; flex-direction: column; gap: 9px; }
+  .chat-sidebar-top input { background: #0a161d; border: 1px solid rgba(45,212,191,0.22); border-radius: 10px; padding: 9px 12px; font-size: 12.8px; color: #f1f5f9; }
+  .chat-summary-row { display: flex; flex-wrap: wrap; gap: 6px; font-size: 11px; }
+  .chat-summary-pill { background: rgba(37, 211, 102, 0.16); color: #6ee7b7; border: 1px solid rgba(37, 211, 102, 0.35); padding: 3px 9px; border-radius: 999px; font-weight: 700; }
+  .chat-list { flex: 1; overflow-y: auto; max-height: 520px; background: #0f2029; }
+  .chat-item { display: flex; gap: 11px; align-items: center; padding: 12px 13px; border-bottom: 1px solid rgba(148,163,184,0.09); cursor: pointer; transition: background .15s; }
+  .chat-item:hover { background: #16303d; }
+  .chat-item.active { background: #1b3b49; border-left: 3px solid #25d366; }
+  .chat-avatar { width: 45px; height: 45px; border-radius: 999px; background: linear-gradient(135deg, #25d366, #0d9488); color: #052014; font-weight: 900; font-size: 15px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .chat-avatar.group { background: linear-gradient(135deg, #38bdf8, #6366f1); color: #fff; }
+  .chat-item-body { flex: 1; min-width: 0; }
+  .chat-item-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .chat-item-name { font-size: 13.8px; font-weight: 700; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chat-item-time { font-size: 10.8px; color: #8fb0bd; flex-shrink: 0; }
+  .chat-item-bottom { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: 4px; }
+  .chat-item-preview { font-size: 12px; color: #8fb0bd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chat-count-badge { font-size: 10.5px; font-weight: 800; background: #25d366; color: #052014; padding: 2px 8px; border-radius: 999px; flex-shrink: 0; }
+  .chat-thread-pane { display: flex; flex-direction: column; background: #081217; background-image: radial-gradient(rgba(45,212,191,0.09) 1px, transparent 1px); background-size: 22px 22px; overflow: hidden; }
+  .chat-thread-head { padding: 12px 16px; border-bottom: 1px solid rgba(148,163,184,0.16); display: flex; justify-content: space-between; align-items: center; gap: 10px; background: #132935; }
+  .chat-thread-body { flex: 1; overflow-y: auto; max-height: 525px; padding: 16px 20px; display: flex; flex-direction: column; gap: 6px; }
+  .chat-date-divider { align-self: center; background: #132935; color: #8fb0bd; font-size: 11px; font-weight: 700; padding: 4px 12px; border-radius: 8px; margin: 8px 0 6px; border: 1px solid rgba(45,212,191,0.18); }
+  .chat-bubble { max-width: 75%; padding: 8px 12px 6px; border-radius: 11px; font-size: 13.2px; line-height: 1.44; word-break: break-word; color: #f1f5f9; box-shadow: 0 2px 6px rgba(0,0,0,0.3); }
+  .chat-bubble.in { align-self: flex-start; background: #152b36; border-top-left-radius: 2px; border: 1px solid rgba(148,163,184,0.12); }
+  .chat-bubble.out { align-self: flex-end; background: linear-gradient(135deg, #005c4b, #065f46); border-top-right-radius: 2px; border: 1px solid rgba(37,211,102,0.25); }
+  .chat-bubble-sender { font-size: 11.2px; font-weight: 700; color: #5eead4; margin-bottom: 2px; }
+  .chat-bubble-tag { display: inline-block; font-size: 9.8px; font-weight: 700; padding: 1px 6px; border-radius: 999px; margin-bottom: 3px; background: rgba(251,191,36,0.18); color: #fde68a; }
+  .chat-bubble-meta { font-size: 10px; color: rgba(241,245,249,0.68); margin-top: 3px; text-align: right; display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
+  .chat-tick { color: #38bdf8; font-weight: 700; font-size: 11px; }
+  .chat-media-img { max-width: 260px; max-height: 280px; border-radius: 9px; display: block; margin-bottom: 4px; cursor: pointer; object-fit: cover; background: rgba(0,0,0,0.25); }
+  .chat-sticker-img { width: 132px; height: 132px; object-fit: contain; display: block; margin-bottom: 2px; background: transparent; }
+  .chat-media-video { max-width: 270px; max-height: 280px; border-radius: 9px; display: block; margin-bottom: 4px; background: #000; }
+  .chat-media-audio { width: 245px; max-width: 100%; height: 38px; display: block; margin: 3px 0; border-radius: 20px; }
+  .chat-reply-bar { display: flex; align-items: center; gap: 9px; padding: 10px 14px; background: #132935; border-top: 1px solid rgba(148,163,184,0.18); }
+  .chat-reply-bar input { flex: 1; background: #0b1922; border: 1px solid rgba(45,212,191,0.26); border-radius: 999px; padding: 10px 16px; font-size: 13px; color: #f1f5f9; }
+  .chat-send-btn { width: 42px; height: 42px; border-radius: 999px; border: none; cursor: pointer; background: linear-gradient(135deg, #25d366, #00a884); color: #052014; font-size: 17px; font-weight: 900; display: grid; place-items: center; flex-shrink: 0; transition: transform .15s; }
+  .chat-send-btn:hover { transform: scale(1.06); }
+  .chat-send-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .chat-empty { padding: 48px 18px; text-align: center; color: #8fb0bd; font-size: 13px; }
+
+  @media (max-width: 720px) {
+    body { padding: 10px 8px 36px; }
+    .header { padding: 12px 14px; border-radius: 16px; }
+    .brand h1 { font-size: 16px; }
+    .card { padding: 14px 13px; border-radius: 15px; }
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .kpi-val { font-size: 21px; }
+    .vault-row, .field-row { grid-template-columns: 1fr; flex-direction: column; }
+    .brand-edit-row { grid-template-columns: 1fr; }
+    .toggle-grid, .cmd-grid, .vault-grid { grid-template-columns: 1fr; }
+    .chat-shell { grid-template-columns: 1fr; min-height: 0; }
+    .chat-list, .chat-thread-body { max-height: 320px; }
   }
 </style>
 </head>
 <body>
-<div class="app">
-
-  <!-- TOP BAR -->
-  <header class="topbar">
-    <div class="brand-wrap">
-      <div class="brand-logo">⚡</div>
+<div class="shell">
+  <!-- TOP HEADER -->
+  <header class="header">
+    <div class="brand">
+      <div class="logo">⚡</div>
       <div>
-        <h1 class="brand-title">${BOT_TITLE}</h1>
-        <div class="brand-sub">Owner: <b>${OWNER_NAME}</b> • Mode: <b id="sSection">IDLE</b> • Engine: <span id="bPkg">${BAILEYS_PKG}</span> • WA: <span id="waVer">-</span></div>
+        <h1>${BOT_TITLE}</h1>
+        <p>Owner: <b>${OWNER_NAME}</b> &bull; Engine: <b>${BAILEYS_PKG}</b></p>
       </div>
     </div>
-    <div class="top-actions">
-      <span id="connBadge" class="status-pill offline"><span class="dot"></span>0 / 0 ONLINE</span>
-      <button class="btn btn-sm btn-magenta" onclick="openViewChatTab()">💬 View Chat</button>
-      <button class="btn btn-sm btn-danger" onclick="clearAllCache()">🧹 Clear Cache</button>
+    <div class="header-right">
+      <span class="pill-live"><span class="dot"></span><span id="liveStateText">Online</span></span>
+      <button class="btn btn-primary" id="adminLoginBtn" onclick="openLoginModal()">🔒 Admin Login</button>
+      <button class="btn btn-ghost hidden" id="adminZipBtn" onclick="downloadFullBotZip()">⬇ Full ZIP</button>
+      <button class="btn btn-danger hidden" id="adminLogoutBtn" onclick="logoutAdmin()">↩ Logout</button>
     </div>
   </header>
 
-  <!-- NAVIGATION TABS -->
-  <nav class="nav-tabs">
-    <button id="navOverview" class="nav-tab active" onclick="switchMainTab('overview')">📊 Overview &amp; Pair</button>
-    <button id="navSessions" class="nav-tab" onclick="switchMainTab('sessions')">📱 Sessions (<span id="navSessionCount">0</span>)</button>
-    <button id="navChat" class="nav-tab" onclick="switchMainTab('chat')">💬 View Chat &amp; Vault</button>
-    <button id="navCode" class="nav-tab" onclick="switchMainTab('code')">🛠️ Commands &amp; Code</button>
-  </nav>
-
-  <!-- KPI ROW (ALWAYS VISIBLE) -->
-  <section class="kpi-grid">
-    <div class="kpi mint">
-      <div class="kpi-label">Active Sessions</div>
-      <div id="sSessions" class="kpi-val">0 / 0</div>
-      <div class="kpi-sub">Multi-User Isolated Auth</div>
-    </div>
-    <div class="kpi">
-      <div class="kpi-label">Bot Uptime</div>
-      <div id="sUptime" class="kpi-val">0d 0h 0m 0s</div>
-      <div class="kpi-sub">24/7 Persistent Mode</div>
-    </div>
-    <div class="kpi magenta">
-      <div class="kpi-label">Heap RAM</div>
-      <div id="sRam" class="kpi-val">0.0 MB</div>
-      <div class="kpi-sub">Cache: <span id="sCache">0 / 500</span></div>
-    </div>
-    <div class="kpi coral">
-      <div class="kpi-label">Disk Free</div>
-      <div id="sDiskFree" class="kpi-val">-</div>
-      <div id="sDiskSub" class="kpi-sub">-</div>
+  <!-- PUBLIC VIEW (LOCKED: PAIRING ONLY) -->
+  <section id="publicPairSection">
+    <div class="pair-hero">
+      <h2>Connect WhatsApp (Pairing Code)</h2>
+      <p>Enter your phone number with country code (no + or spaces) to generate a live 8-digit pairing code. Each connected user gets an isolated session &amp; chat vault.</p>
+      <div class="field-row">
+        <input id="pubPhone" placeholder="e.g. 923001234567" autocomplete="off" />
+        <input id="pubBotName" placeholder="Bot name (optional)" autocomplete="off" />
+      </div>
+      <div class="field-row">
+        <input id="pubOwnerName" placeholder="Your name (optional)" autocomplete="off" />
+        <button class="btn btn-primary" style="justify-content:center;" onclick="generatePairCode('pub')">📲 Get Pairing Code</button>
+      </div>
+      <div id="pubPairResult" class="pair-code-box hidden">
+        <div class="muted" style="font-size:12px;">Enter this code in WhatsApp → Linked Devices → Link with phone number</div>
+        <div class="pair-code-val" id="pubPairCode">---- ----</div>
+        <div class="muted" style="font-size:11.5px;" id="pubPairMeta"></div>
+      </div>
+      <div id="pubPairError" class="muted" style="margin-top:10px;color:#fca5a5;font-size:12.5px;"></div>
     </div>
   </section>
 
-  <!-- TAB 1: OVERVIEW & PAIR -->
-  <main id="tabOverview">
-    <section class="panel panel-accent">
-      <div class="panel-head">
-        <h2 class="panel-title">🔐 Connect New WhatsApp Section</h2>
-        <span class="badge badge-gold">Isolated Auth Per User</span>
+  <!-- UNLOCKED ADMIN DASHBOARD -->
+  <main id="adminPanel" class="hidden">
+    <nav class="tabs">
+      <button class="tab active" data-tab="overview" onclick="switchTab('overview')">📊 Overview</button>
+      <button class="tab" data-tab="sessions" onclick="switchTab('sessions')">👥 Sessions</button>
+      <button class="tab" data-tab="settings" onclick="switchTab('settings')">🎛️ User Settings</button>
+      <button class="tab" data-tab="commands" onclick="switchTab('commands')">⚡ All Commands</button>
+      <button class="tab" data-tab="menu" onclick="switchTab('menu')">🎨 Menu Style</button>
+      <button class="tab" data-tab="chats" onclick="switchTab('chats')">💬 Chats</button>
+      <button class="tab" data-tab="vault" onclick="switchTab('vault')">🗂️ Vault (VV/AD/Status)</button>
+      <button class="tab" data-tab="logs" onclick="switchTab('logs')">📜 Live Logs</button>
+      <button class="tab" data-tab="code" onclick="switchTab('code')">🛠️ Code &amp; Backup</button>
+      <button class="tab" data-tab="directory" onclick="switchTab('directory')">📁 Directory</button>
+    </nav>
+
+    <!-- OVERVIEW TAB -->
+    <section id="tab-overview" class="tab-pane">
+      <div class="kpi-grid">
+        <div class="kpi"><div class="kpi-label">Active Sessions</div><div class="kpi-val" id="kpiSessions">0</div><div class="kpi-foot" id="kpiStored">0 stored</div></div>
+        <div class="kpi"><div class="kpi-label">Total Commands</div><div class="kpi-val" id="kpiCommands">0</div><div class="kpi-foot" id="kpiDisabled">0 disabled</div></div>
+        <div class="kpi"><div class="kpi-label">RAM Usage</div><div class="kpi-val" id="kpiRam">0 MB</div><div class="kpi-foot" id="kpiUptime">Uptime 0m</div></div>
+        <div class="kpi"><div class="kpi-label">Saved Vault</div><div class="kpi-val" id="kpiVault">0</div><div class="kpi-foot" id="kpiVaultSub">VV / Anti-Del / Status</div></div>
       </div>
-      <div class="muted">Naya number pair karein — pehle se connected users bilkul safe aur online rahenge:</div>
-      <div class="form-row">
-        <input id="pairBotName" placeholder="Bot name (e.g. Noor MD Bot)" />
-        <input id="pairOwnerName" placeholder="Owner name (e.g. Noor)" />
-        <input id="pairPhone" placeholder="Phone with country code (e.g. 923XXXXXXXXX)" />
-        <button id="pairBtn" class="btn btn-mint" onclick="genPair()">Generate Code</button>
-      </div>
-      <div class="pair-banner">
-        <div>
-          <div class="muted">Pairing Code</div>
-          <div id="pairCode" class="pair-code">--- ---</div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">Quick Actions</h3>
+            <div class="card-sub">Manage all connected sessions, cache, backups, and live pairing.</div>
+          </div>
+          <div class="stat-line">
+            <button class="btn btn-primary btn-sm" onclick="reconnectAllOldSessions()">↻ Reconnect All</button>
+            <button class="btn btn-ghost btn-sm" onclick="clearAllCache()">⚡ Clear RAM</button>
+            <button class="btn btn-danger btn-sm" onclick="clearAllBotData()">🗑 Clear All Data</button>
+            <button class="btn btn-emerald btn-sm" onclick="downloadFullBotZip()">⬇ Download Full ZIP</button>
+            <button class="btn btn-danger btn-sm" onclick="restartBotServer()">⟳ Restart Bot</button>
+          </div>
         </div>
-        <div id="pairStatus" class="muted">Ready for manual pairing.</div>
+        <div class="field-row">
+          <input id="admPhone" placeholder="Pair new number (e.g. 923001234567)" />
+          <input id="admBotName" placeholder="Bot name (optional)" />
+          <button class="btn btn-primary" style="justify-content:center;" onclick="generatePairCode('adm')">📲 Generate Code</button>
+        </div>
+        <div id="admPairResult" class="pair-code-box hidden">
+          <div class="pair-code-val" id="admPairCode">---- ----</div>
+          <div class="muted" style="font-size:11.5px;" id="admPairMeta"></div>
+        </div>
+        <div id="admPairError" style="color:#fca5a5;font-size:12.5px;margin-top:8px;"></div>
       </div>
     </section>
 
-    <section class="panel">
-      <div class="panel-head">
-        <h2 class="panel-title">📈 Selected Session Metrics — <span id="activeViewLabel">Auto</span></h2>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-          <select id="sessionFilterSelect" class="filter-select" onchange="onSessionFilterChange()">
-            <option value="">Auto (Active Session)</option>
-          </select>
-          <button class="btn btn-sm btn-magenta" onclick="openViewChatTab()">💬 View Chat</button>
+    <!-- SESSIONS TAB -->
+    <section id="tab-sessions" class="tab-pane hidden">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">Connected Sessions</h3>
+            <div class="card-sub">Every user runs in an isolated session with separate settings &amp; chat vault.</div>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="refresh()">↻ Refresh</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Session / Number</th><th>Bot Name</th><th>Status</th><th>RAM (est.)</th><th>Messages</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="sessionsTbody">
+              <tr><td colspan="5" class="muted">Loading sessions...</td></tr>
+            </tbody>
+          </table>
         </div>
       </div>
-      <div class="kpi-grid" style="margin-bottom:0;">
-        <div class="kpi"><div class="kpi-label">Total Messages</div><div id="mTotal" class="kpi-val">0</div></div>
-        <div class="kpi mint"><div class="kpi-label">Received</div><div id="mRecv" class="kpi-val">0</div></div>
-        <div class="kpi magenta"><div class="kpi-label">Sent</div><div id="mSent" class="kpi-val">0</div></div>
-        <div class="kpi coral"><div class="kpi-label">Private Chats</div><div id="mChats" class="kpi-val">0</div></div>
-        <div class="kpi"><div class="kpi-label">View-Once</div><div id="vvTotal" class="kpi-val">0</div><div class="kpi-sub">Saved: <span id="vvSaved">0</span> • Failed: <span id="vvFailed">0</span></div></div>
-        <div class="kpi coral"><div class="kpi-label">Anti-Delete</div><div id="adTotal" class="kpi-val">0</div><div class="kpi-sub">Status: <span id="stStats">0 / 0</span></div></div>
+
+      <div class="card" style="margin-top:14px;">
+        <div class="card-head">
+          <div style="min-width:0;flex:1 1 220px;">
+            <h3 class="card-title">📢 Channel Auto-Follow &amp; Sticker Vault</h3>
+            <div class="card-sub">Ek link paste karein aur tamam connected WhatsApp sessions se auto-follow karein, ya channel/group se unique stickers auto-save karein (<span id="stickerCmdRangeSub">.sr1 – .srN</span>).</div>
+          </div>
+          <span class="pill" id="stickerVaultBadge">0 Stickers Available</span>
+        </div>
+
+        <div style="display:grid;gap:14px;min-width:0;">
+          <div style="min-width:0;">
+            <div style="font-size:12px;font-weight:700;color:var(--cyan);margin-bottom:6px;">1) Follow Channel (All Connected Sessions)</div>
+            <div class="vault-row">
+              <input id="followChannelInput" placeholder="https://whatsapp.com/channel/0029Va... ya @newsletter JID" />
+              <button class="btn btn-primary" onclick="followChannelAll()">➕ Follow All</button>
+            </div>
+            <div id="followChannelStatus" class="muted vault-status"></div>
+          </div>
+
+          <div style="border-top:1px solid var(--border);padding-top:12px;min-width:0;">
+            <div style="font-size:12px;font-weight:700;color:#34d399;margin-bottom:6px;">2) Sticker To Save (Channel, Group or Website — No Duplicates)</div>
+            <div class="vault-row">
+              <input id="stickerSourceInput" placeholder="Channel link, Group link/JID ya Website sticker URL" />
+              <button class="btn btn-emerald" onclick="saveStickerSource()">🎭 Save Stickers</button>
+              <button class="btn btn-ghost" onclick="refreshStickerVault()">↻ Refresh</button>
+            </div>
+            <div id="stickerSourceStatus" class="muted vault-status"></div>
+            <div id="stickerVaultMeta" class="vault-meta">Folder: <b>stickers/</b> &bull; Available: <b>0</b> &bull; Commands: <b>None yet</b></div>
+            <div class="vault-row" style="margin-top:10px;">
+              <input type="file" id="stickerUploadInput" multiple accept=".webp,.png,.jpg,.jpeg,.gif,.mp4,.webm,.mov,.ogg,.mp3,.m4a,.wav" style="display:none;" onchange="uploadSelectedStickers(this)" />
+              <button class="btn btn-primary" onclick="document.getElementById('stickerUploadInput').click()">⬆️ Upload Stickers</button>
+              <button class="btn btn-ghost" onclick="toggleStickerManager()">📂 Manage Stickers</button>
+              <button class="btn btn-danger hidden" id="deleteAllStickersBtn" onclick="deleteAllStickers()">🗑 Delete All</button>
+            </div>
+            <div id="stickerUploadStatus" class="muted vault-status"></div>
+            <div id="stickerManagerPanel" class="hidden" style="margin-top:10px;border-top:1px solid var(--border-soft);padding-top:10px;">
+              <div id="stickerManagerGrid" class="stk-mgr-grid"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- USER SETTINGS TAB -->
+    <section id="tab-settings" class="tab-pane hidden">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">Per-User Feature Toggles</h3>
+            <div class="card-sub">Turn Auto-VV, Anti-Delete, Auto-React, Chatbot &amp; more ON/OFF for each user separately.</div>
+          </div>
+          <div class="stat-line">
+            <select id="settingsSessionSelect" style="width:220px;" onchange="loadUserSettings()"></select>
+            <button class="btn btn-ghost btn-sm" onclick="loadUserSettings()">↻ Reload</button>
+          </div>
+        </div>
+        <div style="background:rgba(0,212,255,0.06);border:1px solid var(--border);border-radius:14px;padding:13px 14px;margin-bottom:14px;">
+          <div style="font-size:12.5px;font-weight:800;color:var(--cyan);margin-bottom:8px;">✏️ Edit Session Bot Name &amp; Owner Name (updates .menu &amp; footer live)</div>
+          <div class="brand-edit-row">
+            <input id="editBrandBotName" placeholder="Bot Name (e.g. AITMAD-MD)" />
+            <input id="editBrandOwnerName" placeholder="Owner Name (e.g. Shah)" />
+            <button class="btn btn-primary" onclick="saveSessionBrand()">💾 Update Name</button>
+          </div>
+          <div id="brandSaveStatus" class="muted" style="font-size:11.5px;margin-top:6px;"></div>
+        </div>
+
+        <div id="userTogglesGrid" class="toggle-grid">
+          <div class="muted">Select a session to manage its toggles.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ALL COMMANDS ON/OFF TAB (DEDICATED SEPARATE SECTION) -->
+    <section id="tab-commands" class="tab-pane hidden">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">All Commands Manager (ON / OFF)</h3>
+            <div class="card-sub">Full live list of every registered bot command. Toggle any command ON or OFF globally or for one user.</div>
+          </div>
+          <div class="stat-line">
+            <button class="btn btn-emerald btn-sm" onclick="bulkToggleVisible(true)">✓ Enable Visible</button>
+            <button class="btn btn-danger btn-sm" onclick="bulkToggleVisible(false)">✕ Disable Visible</button>
+            <button class="btn btn-ghost btn-sm" onclick="reloadAllCommands()">↻ Reload</button>
+            <button class="btn btn-primary btn-sm" onclick="openAddCmdModal()">＋ Custom Cmd</button>
+          </div>
+        </div>
+
+        <div class="field-row" style="grid-template-columns: 1.4fr 1fr 0.8fr;">
+          <input id="cmdSearchInput" placeholder="Search all commands (e.g. menu, ping, song, tiktok, vv)..." oninput="renderCommandsManager()" />
+          <select id="cmdScopeSelect" onchange="loadCommandsManager()">
+            <option value="global">🌐 Global (All Users)</option>
+          </select>
+          <select id="cmdStateFilter" onchange="renderCommandsManager()">
+            <option value="all">Show: All</option>
+            <option value="on">Show: ON Only</option>
+            <option value="off">Show: OFF Only</option>
+          </select>
+        </div>
+
+        <div id="cmdStatsLine" class="muted" style="font-size:12px;margin-bottom:6px;">Loading commands...</div>
+        <div id="cmdCategoryBar" class="cat-bar"></div>
+        <div id="cmdManagerGrid" class="cmd-grid"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3 class="card-title">Custom Web Commands</h3>
+          <button class="btn btn-primary btn-sm" onclick="openAddCmdModal()">＋ Add Command</button>
+        </div>
+        <div id="customCmdList" class="muted" style="font-size:12.5px;">No custom commands yet.</div>
+      </div>
+    </section>
+
+    <!-- MENU STYLE DESIGNER TAB -->
+    <section id="tab-menu" class="tab-pane hidden">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">🎨 .menu Styles (4 Jawad-MD Family Designs)</h3>
+            <div class="card-sub">Every style uses our bot's own real commands, this user's <b>Bot Name</b>, and <b>© ᴘᴏᴡᴇʀᴇᴅ ʙʏ &lt;Owner&gt;</b>.</div>
+          </div>
+          <div class="stat-line">
+            <select id="menuScopeSelect" style="width:220px;" onchange="loadMenuConfig()">
+              <option value="global">🌐 Global (All Users)</option>
+            </select>
+            <button class="btn btn-primary btn-sm" onclick="saveMenuConfig()">💾 Save Menu Style</button>
+          </div>
+        </div>
+
+        <div class="toggle-grid" style="margin-bottom:14px;">
+          <div class="toggle-card" id="mstyle-1" style="cursor:pointer;" onclick="selectMenuStyle('1')">
+            <div class="toggle-info"><b>1. Ultra Dashed (◈)</b><small>╭┄───〔 BOT 〕───┄⊷ • *│ ◈ cmd* • small caps</small></div>
+            <span class="badge b-on" id="mbadge-1">Select</span>
+          </div>
+          <div class="toggle-card" id="mstyle-2" style="cursor:pointer;" onclick="selectMenuStyle('2')">
+            <div class="toggle-info"><b>2. Royal Hex (⬢)</b><small>╭═══〔 BOT 〕═══⊷ • *┃ ⬢ cmd* • small caps</small></div>
+            <span class="badge b-on" id="mbadge-2">Select</span>
+          </div>
+          <div class="toggle-card" id="mstyle-3" style="cursor:pointer;" onclick="selectMenuStyle('3')">
+            <div class="toggle-info"><b>3. Starlight Capsule (✦)</b><small>╭───〔 ✦ BOT ✦ 〕───⊷ • *┆ ✦ cmd* • small caps</small></div>
+            <span class="badge b-on" id="mbadge-3">Select</span>
+          </div>
+          <div class="toggle-card" id="mstyle-4" style="cursor:pointer;" onclick="selectMenuStyle('4')">
+            <div class="toggle-info"><b>4. Jawad-MD Classic (⬡)</b><small>╭┈───〔 BOT 〕┈───⊷ • *┋ ⬡ cmd* • 『 CATEGORY 』</small></div>
+            <span class="badge b-on" id="mbadge-4">Select</span>
+          </div>
+        </div>
+
+        <div id="menuSaveStatus" class="muted" style="font-size:12px;">Tip: Switch anytime from WhatsApp too with <b>.setmenu 1 | 2 | 3 | 4</b>.</div>
+      </div>
+    </section>
+
+    <!-- DEDICATED WHATSAPP WEB CHATS TAB -->
+    <section id="tab-chats" class="tab-pane hidden">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">💬 WhatsApp Web Chats</h3>
+            <div class="card-sub">Pehle upar se koi session (naam ya number) select karein — phir sirf us session ki live WhatsApp chats khulengi.</div>
+          </div>
+          <div class="stat-line">
+            <select id="chatsSessionSelect" style="width:210px;" onchange="onChatsSessionChange()">
+              <option value="">— Select Session First —</option>
+            </select>
+            <button class="btn btn-ghost btn-sm" onclick="refreshSessionsAndChats()">↻ Refresh</button>
+          </div>
+        </div>
+
+        <!-- SESSION CARDS PICKER (REQUIRED BEFORE VIEWING CHATS) -->
+        <div class="session-picker-wrap">
+          <div class="session-picker-label">1. Select Session (Bot Name / Number)</div>
+          <div class="session-picker-bar" id="chatSessionCards">
+            <div class="muted" style="font-size:12.5px;">No sessions connected yet.</div>
+          </div>
+        </div>
+
+        <!-- SHOWN UNTIL A SESSION IS SELECTED -->
+        <div id="chatSelectPrompt" class="session-lock-box">
+          <div style="font-size:32px;">📲</div>
+          <b>Select a session above to view chats</b>
+          <span>Upar kisi session ke naam ya number par click karein taake sirf us user ki incoming aur outgoing WhatsApp messages dikhein.</span>
+        </div>
+
+        <!-- WHATSAPP WEB VIEW (UNLOCKED AFTER SESSION SELECT) -->
+        <div id="chatWorkspace" class="hidden">
+          <div class="wa-filter-bar" id="waFilterBar">
+            <button class="wa-filter-pill active" data-filter="all" onclick="setChatFilter('all', this)">All Chats</button>
+            <button class="wa-filter-pill" data-filter="users" onclick="setChatFilter('users', this)">👤 Users</button>
+            <button class="wa-filter-pill" data-filter="groups" onclick="setChatFilter('groups', this)">👥 Groups</button>
+            <button class="wa-filter-pill" data-filter="viewonce" onclick="setChatFilter('viewonce', this)">👁 View-Once</button>
+          </div>
+          <div class="chat-shell">
+            <div class="chat-sidebar">
+              <div class="chat-sidebar-top">
+                <input id="chatSearchInput" placeholder="Search user, number or message..." oninput="renderChatList()" />
+                <div class="chat-summary-row" id="chatSummaryRow">
+                  <span class="chat-summary-pill">0 Chats</span>
+                  <span class="chat-summary-pill">0 Messages</span>
+                  <span class="chat-summary-pill">0 Users</span>
+                </div>
+              </div>
+              <div class="chat-list" id="chatListBox">
+                <div class="chat-empty">No chats recorded for this session yet.</div>
+              </div>
+            </div>
+            <div class="chat-thread-pane">
+              <div class="chat-thread-head" id="chatThreadHead">
+                <div>
+                  <div style="font-size:14px;font-weight:800;">Select a chat</div>
+                  <div class="muted" style="font-size:11.5px;">Click any user or group on the left to read messages.</div>
+                </div>
+              </div>
+              <div class="chat-thread-body" id="chatThreadBody">
+                <div class="chat-empty">WhatsApp-style chat messages will appear here.</div>
+              </div>
+              <div class="chat-reply-bar hidden" id="chatReplyBar">
+                <input id="chatReplyInput" placeholder="Type a message..." onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendChatReply();}" />
+                <button type="button" class="chat-send-btn" id="chatSendBtn" onclick="sendChatReply()" title="Send Message">➤</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW CHAT & VAULT TAB -->
+    <section id="tab-vault" class="tab-pane hidden">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">View Chat &amp; Recovered Vault</h3>
+            <div class="card-sub">View-Once media, Anti-Delete messages, and Status recovery isolated by session.</div>
+          </div>
+          <div class="stat-line">
+            <select id="vaultSessionSelect" style="width:220px;" onchange="onVaultSessionChange()">
+              <option value="">All Sessions</option>
+            </select>
+            <select id="vaultKindSelect" style="width:160px;" onchange="renderVault()">
+              <option value="vv">View-Once</option>
+              <option value="ad">Anti-Delete</option>
+              <option value="status">Statuses</option>
+            </select>
+            <button class="btn btn-ghost btn-sm" onclick="refresh()">↻ Refresh</button>
+          </div>
+        </div>
+        <div id="vaultGrid" class="vault-grid">
+          <div class="muted">No recovered items yet.</div>
+        </div>
+      </div>
+    </section>
+
+        <!-- LIVE LOGS TAB -->
+    <section id="tab-logs" class="tab-pane hidden">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">📜 Live Bot Logs</h3>
+            <div class="card-sub">Last 150 real-time log lines (ring buffer — zero RAM leak).</div>
+          </div>
+          <div class="stat-line">
+            <button class="btn btn-ghost btn-sm" onclick="loadLiveLogs()">↻ Refresh</button>
+            <button class="btn btn-danger btn-sm" onclick="clearLiveLogs()">🗑 Clear Logs</button>
+          </div>
+        </div>
+        <pre id="liveLogsBox" style="background:rgba(2,8,18,0.95);border:1px solid var(--border-soft);border-radius:12px;padding:13px;max-height:480px;overflow-y:auto;font-family:'Cascadia Code',monospace;font-size:11.8px;line-height:1.5;color:#cbd5e1;white-space:pre-wrap;word-break:break-word;margin:0;">Loading logs...</pre>
+      </div>
+    </section>
+
+    <!-- CODE & BACKUP TAB -->
+    <section id="tab-code" class="tab-pane hidden">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">Live Code Editor &amp; Backup</h3>
+            <div class="card-sub">Update any file from <b>index.js</b> to <b>package.json</b>, download single files, or export the full bot ZIP.</div>
+          </div>
+          <div class="stat-line">
+            <button class="btn btn-ghost btn-sm" onclick="downloadSelectedFile()">⬇ Download File</button>
+            <button class="btn btn-emerald btn-sm" onclick="downloadFullBotZip()">⬇ Full Bot ZIP</button>
+            <button class="btn btn-danger btn-sm hidden" id="restartAfterSaveBtn" onclick="restartBotServer()">⟳ Restart Now</button>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-bottom:12px;">
+          <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:10px;">
+            <div style="font-size:12px;font-weight:600;margin-bottom:6px;">📁 Create New Folder</div>
+            <div style="display:flex;gap:6px;">
+              <input id="newFolderPath" type="text" placeholder="e.g. plugins/custom" style="flex:1;min-width:0;" />
+              <button class="btn btn-ghost btn-sm" onclick="createNewFolder()">➕ Folder</button>
+            </div>
+          </div>
+          <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:10px;">
+            <div style="font-size:12px;font-weight:600;margin-bottom:6px;">📄 Create New File</div>
+            <div style="display:flex;gap:6px;">
+              <input id="newFilePath" type="text" placeholder="e.g. commands/mycmd.js" style="flex:1;min-width:0;" />
+              <button class="btn btn-emerald btn-sm" onclick="createNewFile()">➕ File</button>
+            </div>
+          </div>
+          <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:10px;">
+            <div style="font-size:12px;font-weight:600;margin-bottom:6px;">📤 Upload File / Folder</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <input id="uploadTargetDir" type="text" placeholder="Target folder (optional)" style="flex:1;min-width:110px;" />
+              <label class="btn btn-primary btn-sm" style="cursor:pointer;margin:0;">
+                📄 File(s)
+                <input id="uploadFileInput" type="file" multiple style="display:none;" onchange="handleFileUpload(this, false)" />
+              </label>
+              <label class="btn btn-ghost btn-sm" style="cursor:pointer;margin:0;">
+                📁 Folder
+                <input id="uploadFolderInput" type="file" webkitdirectory directory multiple style="display:none;" onchange="handleFileUpload(this, true)" />
+              </label>
+            </div>
+          </div>
+        </div>
+        <div id="folderSummaryBar" class="muted" style="font-size:11.5px;margin-bottom:8px;">Folders: loading...</div>
+        <div class="field-row" style="grid-template-columns: 1fr auto auto auto;">
+          <select id="editFileSelect" onchange="loadSelectedFile()"></select>
+          <button class="btn btn-ghost" onclick="loadSelectedFile()">↻ Load</button>
+          <button class="btn btn-danger" onclick="deleteSelectedFile()" title="Delete selected file">🗑 Delete</button>
+          <button class="btn btn-primary" onclick="saveEditedFile()">💾 Save &amp; Apply</button>
+        </div>
+        <textarea id="editFileContent" spellcheck="false" placeholder="Select a file to edit..."></textarea>
+        <div id="editFileStatus" class="muted" style="font-size:12px;margin-top:8px;">Ready.</div>
+      </div>
+    </section>
+
+    <!-- DIRECTORY BROWSER TAB -->
+    <section id="tab-directory" class="tab-pane hidden">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">📁 Project Directory &amp; Direct Upload</h3>
+            <div class="card-sub">Open any folder (e.g. <b>assets</b>, <b>commands</b>, <b>data</b>, <b>database</b>) and upload, create, edit, or delete files directly inside it.</div>
+          </div>
+          <div class="stat-line">
+            <button class="btn btn-ghost btn-sm" onclick="dirGoUp()">⬆ Back</button>
+            <button class="btn btn-ghost btn-sm" onclick="loadDirectory(currentDirPath)">↻ Refresh</button>
+          </div>
+        </div>
+        <div id="dirBreadcrumb" style="font-size:13px;padding:8px 12px;border-radius:8px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);margin-bottom:12px;">Root /</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:12px;">
+          <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:10px;">
+            <div style="font-size:12px;font-weight:600;margin-bottom:6px;">➕ New Folder Here</div>
+            <div style="display:flex;gap:6px;">
+              <input id="dirNewFolderName" type="text" placeholder="e.g. assets" style="flex:1;min-width:0;" />
+              <button class="btn btn-ghost btn-sm" onclick="dirCreateFolder()">Create</button>
+            </div>
+          </div>
+          <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:10px;">
+            <div style="font-size:12px;font-weight:600;margin-bottom:6px;">📄 New File Here</div>
+            <div style="display:flex;gap:6px;">
+              <input id="dirNewFileName" type="text" placeholder="e.g. test.js or info.json" style="flex:1;min-width:0;" />
+              <button class="btn btn-emerald btn-sm" onclick="dirCreateFile()">Create</button>
+            </div>
+          </div>
+          <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:10px;">
+            <div style="font-size:12px;font-weight:600;margin-bottom:6px;">📤 Upload Directly Here</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <label class="btn btn-primary btn-sm" style="cursor:pointer;margin:0;">
+                📄 Upload File(s)
+                <input id="dirUploadFileInput" type="file" multiple style="display:none;" onchange="dirHandleUpload(this, false)" />
+              </label>
+              <label class="btn btn-ghost btn-sm" style="cursor:pointer;margin:0;">
+                📁 Upload Folder
+                <input id="dirUploadFolderInput" type="file" webkitdirectory directory multiple style="display:none;" onchange="dirHandleUpload(this, true)" />
+              </label>
+            </div>
+          </div>
+        </div>
+        <div id="dirStatus" class="muted" style="font-size:12px;margin-bottom:10px;">Ready.</div>
+        <div id="dirEntriesList" style="display:grid;gap:6px;"></div>
       </div>
     </section>
   </main>
+</div>
 
-  <!-- TAB 2: SESSIONS -->
-  <section id="tabSessions" class="panel hidden">
-    <div class="panel-head">
-      <h2 class="panel-title">📱 Connected &amp; Pairing Auth Sections (<span id="sessionTableCount">0</span>)</h2>
-      <button class="btn btn-sm" onclick="reconnectAllOldSessions()">🔄 Reconnect Old Sessions</button>
+<!-- ADMIN LOGIN MODAL -->
+<div id="loginModal" class="modal-bg hidden">
+  <div class="modal modal-sm">
+    <h3 style="margin:0 0 6px;font-size:18px;">🔒 Admin Access</h3>
+    <p class="muted" style="font-size:12.5px;margin:0 0 14px;">Enter admin password to unlock dashboard, settings, commands &amp; chat vault.</p>
+    <input id="loginPasswordInput" type="password" placeholder="Enter password" onkeydown="if(event.key==='Enter')submitAdminLogin()" />
+    <div id="loginError" style="color:#fca5a5;font-size:12px;margin-top:8px;"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+      <button class="btn btn-ghost" onclick="closeLoginModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="submitAdminLogin()">Unlock</button>
     </div>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>User / Bot</th>
-            <th>Auth Section</th>
-            <th>Status</th>
-            <th>Registered</th>
-            <th>In / Out</th>
-            <th>Code</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody id="sessionsBody">
-          <tr><td colspan="7" class="muted">No active sessions yet.</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <!-- TAB 3: VIEW CHAT & VAULT -->
-  <section id="tabChat" class="panel hidden">
-    <div class="panel-head">
-      <div>
-        <h2 class="panel-title">💬 Separate Session Chat &amp; Vault Viewer</h2>
-        <div class="muted">Showing isolated chats &amp; vault strictly for: <b id="chatSessionTitle">Auto</b></div>
-      </div>
-      <div class="sub-tabs">
-        <button id="subFeedBtn" class="btn btn-sm" onclick="switchVaultTab('feed')">💬 Chat Feed</button>
-        <button id="subVvBtn" class="btn btn-sm btn-ghost" onclick="switchVaultTab('vv')">👁️ View-Once (<span id="tabVvCount">0</span>)</button>
-        <button id="subAdBtn" class="btn btn-sm btn-ghost" onclick="switchVaultTab('ad')">🗑️ Anti-Delete (<span id="tabAdCount">0</span>)</button>
-      </div>
-    </div>
-
-    <div id="chatFeedPane">
-      <div id="chatFeedShell" class="chat-shell">
-        <div class="muted">No chat activity captured for this session yet.</div>
-      </div>
-    </div>
-    <div id="vvVaultPane" class="hidden">
-      <div id="vvVaultGrid" class="vault-grid"><div class="muted">No View-Once items for this session yet.</div></div>
-    </div>
-    <div id="adVaultPane" class="hidden">
-      <div id="adVaultGrid" class="vault-grid"><div class="muted">No Anti-Delete items for this session yet.</div></div>
-    </div>
-  </section>
-
-  <!-- TAB 4: COMMANDS & FULL CODE UPDATER -->
-  <section id="tabCode" class="panel hidden">
-    <div class="panel-head">
-      <div>
-        <h2 class="panel-title">🛠️ Code Updater &amp; Command Studio</h2>
-        <div class="muted">Edit <b>index.js</b>, <b>web/index.js</b>, <b>commands.js</b>, <b>commands/*</b>, <b>lib/*</b>, <b>handlers/*</b> up to <b>package.json</b>.</div>
-      </div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;">
-        <button class="btn btn-sm btn-ghost" onclick="reloadAllCommands()">🔄 Reload Commands</button>
-        <button class="btn btn-sm btn-mint" onclick="openAddCmdModal()">➕ Add Command</button>
-        <button class="btn btn-sm" onclick="openEditFileModal()">📝 Edit Any File</button>
-        <button class="btn btn-sm btn-magenta" onclick="downloadFullBotZip()">📦 Download Full Code (ZIP)</button>
-        <button class="btn btn-sm btn-danger" onclick="restartBotServer()">🔁 Restart Bot</button>
-      </div>
-    </div>
-    <input id="cmdSearchInput" style="width:100%;" placeholder="Search commands (e.g. menu, ping, ytmp3)..." oninput="filterCmdBrowser()" />
-    <div id="cmdPillGrid" class="cmd-grid"></div>
-    <div id="customCmdList" style="margin-top:14px;"></div>
-  </section>
-
+  </div>
 </div>
 
 <!-- ADD CUSTOM COMMAND MODAL -->
-<div id="addCmdModal" class="modal-backdrop hidden">
-  <div class="modal-card">
-    <div class="panel-head">
-      <h3 class="panel-title">➕ Add / Edit Custom Command</h3>
-      <button class="btn btn-sm btn-danger" onclick="closeAddCmdModal()">✖ Close</button>
+<div id="addCmdModal" class="modal-bg hidden">
+  <div class="modal">
+    <h3 style="margin:0 0 12px;">Add / Edit Custom Command</h3>
+    <div class="field-row">
+      <input id="newCmdName" placeholder="Command name (without dot)" />
+      <input id="newCmdAliases" placeholder="Aliases (comma separated)" />
+      <input id="newCmdCategory" placeholder="Category (e.g. custom)" value="custom" />
     </div>
-    <label class="field-label">Command Name</label>
-    <input id="newCmdName" style="width:100%;" placeholder="e.g. salam" />
-    <label class="field-label">Aliases (comma separated)</label>
-    <input id="newCmdAliases" style="width:100%;" placeholder="e.g. hi, hello" />
-    <label class="field-label">Category</label>
-    <input id="newCmdCategory" style="width:100%;" value="custom" />
-    <label class="field-label">Description</label>
-    <input id="newCmdDesc" style="width:100%;" placeholder="Short description" />
-    <label class="field-label">JS Handler Code</label>
-    <textarea id="newCmdCode" class="code-area" placeholder="await reply('Wa Alaikum Assalam!');"></textarea>
-    <div id="addCmdStatus" class="muted" style="margin-top:8px;"></div>
-    <div class="form-row">
-      <button class="btn btn-mint" onclick="saveNewCommand()">💾 Save Command</button>
+    <input id="newCmdDesc" placeholder="Short description" style="margin-bottom:10px;" />
+    <textarea id="newCmdCode" style="min-height:190px;" placeholder="async (ctx) => { await ctx.reply('Hello!'); }"></textarea>
+    <div id="addCmdStatus" class="muted" style="font-size:12px;margin-top:8px;"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+      <button class="btn btn-ghost" onclick="closeAddCmdModal()">Close</button>
+      <button class="btn btn-primary" onclick="saveNewCommand()">Save Command</button>
     </div>
   </div>
 </div>
 
-<!-- FULL CODE UPDATER MODAL -->
-<div id="editFileModal" class="modal-backdrop hidden">
-  <div class="modal-card">
-    <div class="panel-head">
-      <h3 class="panel-title">📝 Full Code Updater (index.js → package.json)</h3>
-      <button class="btn btn-sm btn-danger" onclick="closeEditFileModal()">✖ Close</button>
-    </div>
-    <label class="field-label">Select File</label>
-    <select id="editFileSelect" onchange="loadSelectedFile()"></select>
-    <label class="field-label">File Content</label>
-    <textarea id="editFileContent" class="code-area"></textarea>
-    <div id="editFileStatus" class="muted" style="margin-top:8px;"></div>
-    <div class="form-row">
-      <button class="btn btn-mint" onclick="saveEditedFile()">💾 Save &amp; Update File</button>
-      <button class="btn btn-ghost" onclick="downloadSelectedFile()">⬇ Download File</button>
-      <button class="btn btn-magenta" onclick="downloadFullBotZip()">📦 Download Full ZIP</button>
-      <button id="restartAfterSaveBtn" class="btn hidden" onclick="restartBotServer()">🔁 Restart Bot Now</button>
-    </div>
-  </div>
-</div>
-
-<div id="toast" class="toast hidden"></div>
+<div id="toast" class="toast"></div>
 
 <script>
+var isUnlocked = false;
 var selectedSessionId = '';
-var currentMainTab = 'overview';
-var currentVaultTab = 'feed';
-var allKnownCommands = [];
+var lastStatusData = null;
+var allCommandsFull = [];
+var disabledCommandSet = new Set();
+var selectedCmdCategory = 'all';
 var customCommandsCache = [];
+var filesLoadedOnce = false;
 var toastTimer = null;
 
-function esc(v) {
-  return String(v == null ? '' : v)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(ch) {
+    return ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[ch];
+  });
 }
 
 function showToast(msg) {
   var el = document.getElementById('toast');
-  if (!el) return;
   el.textContent = msg;
-  el.classList.remove('hidden');
+  el.classList.add('show');
   if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(function() { el.classList.add('hidden'); }, 3200);
+  toastTimer = setTimeout(function() { el.classList.remove('show'); }, 2800);
 }
 
-function switchMainTab(tab) {
-  currentMainTab = tab;
-  document.getElementById('tabOverview').classList.toggle('hidden', tab !== 'overview');
-  document.getElementById('tabSessions').classList.toggle('hidden', tab !== 'sessions');
-  document.getElementById('tabChat').classList.toggle('hidden', tab !== 'chat');
-  document.getElementById('tabCode').classList.toggle('hidden', tab !== 'code');
-
-  document.getElementById('navOverview').className = 'nav-tab' + (tab === 'overview' ? ' active' : '');
-  document.getElementById('navSessions').className = 'nav-tab' + (tab === 'sessions' ? ' active' : '');
-  document.getElementById('navChat').className = 'nav-tab' + (tab === 'chat' ? ' active' : '');
-  document.getElementById('navCode').className = 'nav-tab' + (tab === 'code' ? ' active' : '');
-
-  if (tab === 'code') loadCustomCommandsList();
-}
-
-function openViewChatTab(sid) {
-  if (sid) {
-    selectedSessionId = sid;
-    var sel = document.getElementById('sessionFilterSelect');
-    if (sel) sel.value = sid;
+function switchTab(name) {
+  var tabs = document.querySelectorAll('.tab');
+  for (var i = 0; i < tabs.length; i++) {
+    tabs[i].classList.toggle('active', tabs[i].getAttribute('data-tab') === name);
   }
-  switchMainTab('chat');
-  refresh();
-}
-
-function switchVaultTab(tab) {
-  currentVaultTab = tab;
-  document.getElementById('chatFeedPane').classList.toggle('hidden', tab !== 'feed');
-  document.getElementById('vvVaultPane').classList.toggle('hidden', tab !== 'vv');
-  document.getElementById('adVaultPane').classList.toggle('hidden', tab !== 'ad');
-
-  document.getElementById('subFeedBtn').className = 'btn btn-sm' + (tab === 'feed' ? '' : ' btn-ghost');
-  document.getElementById('subVvBtn').className = 'btn btn-sm' + (tab === 'vv' ? ' btn-mint' : ' btn-ghost');
-  document.getElementById('subAdBtn').className = 'btn btn-sm' + (tab === 'ad' ? ' btn-magenta' : ' btn-ghost');
-}
-
-function onSessionFilterChange() {
-  var sel = document.getElementById('sessionFilterSelect');
-  selectedSessionId = sel ? sel.value : '';
-  refresh();
-}
-
-function isMediaPlaying(containerId) {
-  var el = document.getElementById(containerId);
-  if (!el) return false;
-  var medias = el.querySelectorAll('video, audio');
-  for (var i = 0; i < medias.length; i++) {
-    if (!medias[i].paused && !medias[i].ended) return true;
+  var panes = document.querySelectorAll('.tab-pane');
+  for (var j = 0; j < panes.length; j++) {
+    panes[j].classList.toggle('hidden', panes[j].id !== ('tab-' + name));
   }
-  return false;
+  if (name === 'commands') loadCommandsManager();
+  if (name === 'settings') loadUserSettings();
+  if (name === 'code' && !filesLoadedOnce) loadFileList();
+  if (name === 'directory') loadDirectory(currentDirPath);
+  if (name === 'menu') loadMenuConfig();
+  if (name === 'logs') loadLiveLogs();
+  if (name === 'chats') { renderChatSessionCards(); updateChatSessionGateUI(); if (activeChatSessionId) { loadChats(false); startChatAutoRefresh(); } }
+  if (name === 'vault') renderVault();
 }
 
-function syncSessionDropdown(list) {
-  var sel = document.getElementById('sessionFilterSelect');
-  if (!sel) return;
-  var prev = sel.value;
-  var html = '<option value="">Auto (Active Session)</option>';
-  (list || []).forEach(function(s) {
-    var label = (s.connectedNumber || s.phone || s.sessionId) + ' (' + (s.status || 'idle') + ')';
-    html += '<option value="' + esc(s.sessionId) + '">' + esc(label) + '</option>';
+function openLoginModal() {
+  document.getElementById('loginError').textContent = '';
+  document.getElementById('loginPasswordInput').value = '';
+  document.getElementById('loginModal').classList.remove('hidden');
+  setTimeout(function() { document.getElementById('loginPasswordInput').focus(); }, 60);
+}
+function closeLoginModal() { document.getElementById('loginModal').classList.add('hidden'); }
+
+function applyAuthUI(auth) {
+  isUnlocked = Boolean(auth);
+  document.getElementById('publicPairSection').classList.toggle('hidden', isUnlocked);
+  document.getElementById('adminPanel').classList.toggle('hidden', !isUnlocked);
+  document.getElementById('adminLoginBtn').classList.toggle('hidden', isUnlocked);
+  document.getElementById('adminLogoutBtn').classList.toggle('hidden', !isUnlocked);
+  document.getElementById('adminZipBtn').classList.toggle('hidden', !isUnlocked);
+  if (isUnlocked) {
+    refresh();
+    loadCommandsManager();
+  }
+}
+
+function checkAuthStatus() {
+  fetch('/api/auth/status?_=' + Date.now()).then(function(r) { return r.json(); }).then(function(d) {
+    applyAuthUI(Boolean(d && d.authenticated));
+  }).catch(function() { applyAuthUI(false); });
+}
+
+function submitAdminLogin() {
+  var pass = document.getElementById('loginPasswordInput').value;
+  var errEl = document.getElementById('loginError');
+  errEl.textContent = 'Checking...';
+  fetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: pass })
+  }).then(function(r) { return r.json(); }).then(function(d) {
+    if (!d.ok) { errEl.textContent = d.error || 'Wrong password!'; return; }
+    closeLoginModal();
+    showToast('Admin panel unlocked!');
+    applyAuthUI(true);
+  }).catch(function() { errEl.textContent = 'Network error'; });
+}
+
+function logoutAdmin() {
+  fetch('/api/auth/logout', { method: 'POST' }).then(function() {
+    applyAuthUI(false);
+    showToast('Logged out');
   });
-  if (sel.innerHTML !== html) {
-    sel.innerHTML = html;
-    sel.value = prev;
-  }
 }
 
-function renderSessionsTable(list) {
-  var count = (list || []).length;
-  document.getElementById('sessionTableCount').textContent = count;
-  document.getElementById('navSessionCount').textContent = count;
-  var body = document.getElementById('sessionsBody');
-  if (!count) {
-    body.innerHTML = '<tr><td colspan="7" class="muted">No active sessions yet. Open Overview &amp; Pair to connect a user.</td></tr>';
-    return;
-  }
-  body.innerHTML = list.map(function(s) {
-    var isSelected = selectedSessionId && selectedSessionId === s.sessionId;
-    var badge = s.status === 'open' ? 'badge-mint' : (s.status === 'connecting' ? 'badge-gold' : 'badge-danger');
-    var msgText = (s.messages ? s.messages.received : 0) + ' / ' + (s.messages ? s.messages.sent : 0);
-    return '<tr class="' + (isSelected ? 'selected-row' : '') + '">'
-      + '<td><b>' + esc(s.connectedNumber || s.phone || s.sessionId) + '</b><br><span class="muted">' + esc(s.botName || '') + '</span></td>'
-      + '<td><span class="badge badge-magenta">' + esc(s.section || '-') + '</span></td>'
-      + '<td><span class="badge ' + badge + '">' + esc(s.status || 'idle') + '</span></td>'
-      + '<td>' + (s.registered ? '✅ Yes' : '⏳ No') + '</td>'
-      + '<td>' + esc(msgText) + '</td>'
-      + '<td><code>' + esc(s.pairingCode || '-') + '</code></td>'
-      + '<td>'
-      + '<button class="btn btn-sm btn-magenta" onclick="openViewChatTab(\\'' + esc(s.sessionId) + '\\')">💬 View Chat</button> '
-      + '<button class="btn btn-sm btn-mint" onclick="reconnectSession(\\'' + esc(s.sessionId) + '\\')">🔄</button> '
-      + '<button class="btn btn-sm btn-danger" onclick="logoutSession(\\'' + esc(s.sessionId) + '\\')">🗑️</button>'
-      + '</td>'
-      + '</tr>';
-  }).join('');
-}
-
-function renderMediaBlock(item) {
-  if (!item || !item.mediaUrl) return '';
-  var t = String(item.mediaType || '').toLowerCase();
-  if (t.indexOf('photo') !== -1 || t.indexOf('image') !== -1) {
-    return '<div class="vault-media"><img src="' + esc(item.mediaUrl) + '" loading="lazy" /></div>';
-  }
-  if (t.indexOf('video') !== -1 || t.indexOf('ptv') !== -1) {
-    return '<div class="vault-media"><video src="' + esc(item.mediaUrl) + '" controls preload="none"></video></div>';
-  }
-  if (t.indexOf('voice') !== -1 || t.indexOf('audio') !== -1) {
-    return '<div class="vault-media"><audio src="' + esc(item.mediaUrl) + '" controls preload="none"></audio></div>';
-  }
-  return '';
-}
-
-function renderChatFeed(vvItems, adItems) {
-  var shell = document.getElementById('chatFeedShell');
-  var combined = [];
-  (vvItems || []).forEach(function(item) {
-    combined.push({
-      kind: 'viewonce',
-      title: 'View-Once (' + (item.mediaType || 'media') + ')',
-      sender: item.sender || 'Unknown',
-      chat: item.chatType || 'Private',
-      ts: item.time || 0,
-      text: item.caption || '',
-      mediaUrl: item.mediaUrl || '',
-      mediaType: item.mediaType || ''
-    });
-  });
-  (adItems || []).forEach(function(item) {
-    var text = item.text || (item.message && (item.message.conversation || (item.message.extendedTextMessage && item.message.extendedTextMessage.text))) || '';
-    combined.push({
-      kind: 'deleted',
-      title: 'Deleted Message',
-      sender: item.sender || 'Unknown',
-      chat: item.chat || 'Private',
-      ts: item.ts || item.time || 0,
-      text: text,
-      mediaUrl: item.mediaUrl || '',
-      mediaType: item.mediaType || ''
-    });
-  });
-  combined.sort(function(a, b) { return (b.ts || 0) - (a.ts || 0); });
-  if (!combined.length) {
-    shell.innerHTML = '<div class="muted">No chat activity captured for this session yet.</div>';
-    return;
-  }
-  shell.innerHTML = combined.slice(0, 60).map(function(c) {
-    var timeStr = c.ts ? new Date(c.ts).toLocaleString() : '';
-    var badge = c.kind === 'deleted' ? 'badge-danger' : 'badge-mint';
-    return '<div class="chat-bubble ' + esc(c.kind) + '">'
-      + '<div class="chat-meta"><span><b>' + esc(c.sender) + '</b> • ' + esc(c.chat) + '</span><span><span class="badge ' + badge + '">' + esc(c.title) + '</span> ' + esc(timeStr) + '</span></div>'
-      + (c.text ? '<div class="chat-body">' + esc(c.text) + '</div>' : '<div class="muted">(Media item — open its vault tab to view/download)</div>')
-      + '</div>';
-  }).join('');
-}
-
-function renderVvVault(items) {
-  document.getElementById('tabVvCount').textContent = (items || []).length;
-  if (isMediaPlaying('vvVaultGrid')) return;
-  var grid = document.getElementById('vvVaultGrid');
-  if (!items || !items.length) {
-    grid.innerHTML = '<div class="muted">No View-Once items for this session yet.</div>';
-    return;
-  }
-  grid.innerHTML = items.slice(0, 60).map(function(item) {
-    var dl = item.downloadUrl ? '<a class="btn btn-sm" style="text-decoration:none;" href="' + esc(item.downloadUrl) + '">⬇ Download</a>' : '';
-    var cap = item.caption ? '<div class="vault-text">' + esc(item.caption) + '</div>' : '';
-    return '<div class="vault-card">'
-      + '<div style="display:flex;justify-content:space-between;gap:8px;"><b>' + esc(item.sender || 'Unknown') + '</b><span class="badge badge-mint">' + esc(item.mediaType || 'media') + '</span></div>'
-      + '<div class="muted">' + esc(item.chatType || 'Private') + ' • ' + esc(item.time ? new Date(item.time).toLocaleString() : '') + '</div>'
-      + renderMediaBlock(item) + cap
-      + '<div class="vault-foot"><span class="muted">' + esc(item.status || 'Saved') + '</span>' + dl + '</div>'
-      + '</div>';
-  }).join('');
-}
-
-function renderAdVault(items) {
-  document.getElementById('tabAdCount').textContent = (items || []).length;
-  if (isMediaPlaying('adVaultGrid')) return;
-  var grid = document.getElementById('adVaultGrid');
-  if (!items || !items.length) {
-    grid.innerHTML = '<div class="muted">No Anti-Delete items for this session yet.</div>';
-    return;
-  }
-  grid.innerHTML = items.slice(0, 60).map(function(item) {
-    var text = item.text || (item.message && (item.message.conversation || (item.message.extendedTextMessage && item.message.extendedTextMessage.text))) || '';
-    var body = text ? '<div class="vault-text">' + esc(text) + '</div>' : '';
-    var idForDl = item.cacheKey || item.id || '';
-    var dlHref = item.downloadUrl || ('/api/vault/ad-text/' + encodeURIComponent(idForDl) + '?download=1');
-    return '<div class="vault-card">'
-      + '<div style="display:flex;justify-content:space-between;gap:8px;"><b>' + esc(item.sender || 'Unknown') + '</b><span class="badge badge-danger">Deleted</span></div>'
-      + '<div class="muted">' + esc(item.chat || '') + ' • ' + esc(item.ts ? new Date(item.ts).toLocaleString() : '') + '</div>'
-      + renderMediaBlock(item) + body
-      + '<div class="vault-foot"><span class="muted">Session: ' + esc(item.sessionId || '-') + '</span><a class="btn btn-sm btn-magenta" style="text-decoration:none;" href="' + esc(dlHref) + '">⬇ Download</a></div>'
-      + '</div>';
-  }).join('');
-}
-
-function refresh() {
-  var q = selectedSessionId ? ('&session=' + encodeURIComponent(selectedSessionId)) : '';
-  fetch('/api/status?_=' + Date.now() + q).then(function(r) { return r.json(); }).then(function(d) {
-    document.getElementById('sUptime').textContent = d.uptime || '-';
-    document.getElementById('sRam').textContent = (d.ramMB || 0) + ' MB';
-    document.getElementById('sSessions').textContent = (d.activeSessions || 0) + ' / ' + (d.totalSessions || 0);
-    document.getElementById('sCache').textContent = (d.cacheCount || 0) + ' / ' + (d.cacheLimit || 500);
-    document.getElementById('sSection').textContent = d.sessionSection || 'IDLE';
-    document.getElementById('waVer').textContent = d.waVersion || '-';
-    var live = (d.activeSessions || 0) > 0;
-    var badge = document.getElementById('connBadge');
-    badge.className = 'status-pill ' + (live ? 'live' : 'offline');
-    badge.innerHTML = '<span class="dot"></span>' + (d.activeSessions || 0) + ' / ' + (d.totalSessions || 0) + ' ONLINE';
-    if (d.disk && d.disk.freeFormatted) {
-      document.getElementById('sDiskFree').textContent = d.disk.freeFormatted;
-      document.getElementById('sDiskSub').textContent = (d.disk.usedFormatted || '-') + ' used / ' + (d.disk.totalFormatted || '-');
-    }
-    var viewLabel = d.primarySessionId ? ('Session ' + d.primarySessionId) : 'No Session Selected';
-    document.getElementById('activeViewLabel').textContent = viewLabel;
-    document.getElementById('chatSessionTitle').textContent = viewLabel;
-    document.getElementById('mTotal').textContent = (d.messages && d.messages.total) || 0;
-    document.getElementById('mRecv').textContent = (d.messages && d.messages.received) || 0;
-    document.getElementById('mSent').textContent = (d.messages && d.messages.sent) || 0;
-    document.getElementById('mChats').textContent = d.privateChatsCount || 0;
-    document.getElementById('vvTotal').textContent = (d.viewOnce && d.viewOnce.total) || 0;
-    document.getElementById('vvSaved').textContent = (d.viewOnce && d.viewOnce.saved) || 0;
-    document.getElementById('vvFailed').textContent = (d.viewOnce && d.viewOnce.failed) || 0;
-    document.getElementById('adTotal').textContent = (d.antiDeleteVault || []).length;
-    document.getElementById('stStats').textContent = ((d.statusVault && d.statusVault.viewed) || 0) + ' / ' + ((d.statusVault && d.statusVault.liked) || 0);
-    syncSessionDropdown(d.sessions || []);
-    renderSessionsTable(d.sessions || []);
-    renderVvVault(d.viewOnceVault || []);
-    renderAdVault(d.antiDeleteVault || []);
-    if (!isMediaPlaying('chatFeedShell')) renderChatFeed(d.viewOnceVault || [], d.antiDeleteVault || []);
-  }).catch(function() {});
-}
-
-function genPair() {
-  var phone = document.getElementById('pairPhone').value.trim();
-  var botName = document.getElementById('pairBotName').value.trim();
-  var ownerName = document.getElementById('pairOwnerName').value.trim();
-  var statusEl = document.getElementById('pairStatus');
-  var btn = document.getElementById('pairBtn');
-  if (!phone) { statusEl.textContent = 'Please enter a valid phone number.'; return; }
-  btn.disabled = true;
-  statusEl.textContent = 'Requesting pairing code...';
+function generatePairCode(mode) {
+  var phone = document.getElementById(mode + 'Phone').value.trim();
+  var botName = document.getElementById(mode + 'BotName').value.trim();
+  var ownerEl = document.getElementById(mode + 'OwnerName');
+  var ownerName = ownerEl ? ownerEl.value.trim() : '';
+  var errEl = document.getElementById(mode + 'PairError');
+  var box = document.getElementById(mode + 'PairResult');
+  errEl.textContent = '';
+  box.classList.add('hidden');
+  if (!phone) { errEl.textContent = 'Please enter a phone number with country code.'; return; }
+  errEl.textContent = 'Generating pairing code...';
   fetch('/api/pair', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ phone: phone, botName: botName, ownerName: ownerName })
   }).then(function(r) { return r.json(); }).then(function(d) {
-    btn.disabled = false;
-    if (!d.ok) { statusEl.textContent = 'Error: ' + (d.error || 'Failed'); return; }
-    document.getElementById('pairCode').textContent = d.code || '--- ---';
-    statusEl.textContent = 'Code generated for ' + d.phone + ' (valid ~120s).';
-    selectedSessionId = d.sessionId || '';
-    showToast('Pairing code ready!');
-    refresh();
-  }).catch(function(e) {
-    btn.disabled = false;
-    statusEl.textContent = 'Error: ' + e.message;
+    if (!d.ok) { errEl.textContent = d.error || 'Failed to generate code.'; return; }
+    errEl.textContent = '';
+    document.getElementById(mode + 'PairCode').textContent = d.code || '----';
+    document.getElementById(mode + 'PairMeta').textContent = 'Session: ' + (d.sessionId || d.phone) + ' • Valid ~2 minutes';
+    box.classList.remove('hidden');
+    showToast('Pairing code generated!');
+    if (isUnlocked) setTimeout(refresh, 1500);
+  }).catch(function() { errEl.textContent = 'Request failed. Please try again.'; });
+}
+
+function refresh() {
+  if (!isUnlocked) return;
+  var q = selectedSessionId ? ('?session=' + encodeURIComponent(selectedSessionId)) : '';
+  fetch('/api/status' + q + (q ? '&' : '?') + '_=' + Date.now()).then(function(r) {
+    if (r.status === 401) { applyAuthUI(false); return null; }
+    return r.json();
+  }).then(function(d) {
+    if (!d) return;
+    lastStatusData = d;
+    var sessions = d.sessions || [];
+    var onlineCount = sessions.filter(function(s) { return s.status === 'open' || s.connectionStatus === 'open'; }).length;
+    document.getElementById('kpiSessions').textContent = onlineCount + ' / ' + sessions.length;
+    document.getElementById('kpiStored').textContent = (d.storedSessionsCount || sessions.length) + ' stored sessions';
+    document.getElementById('kpiRam').textContent = (d.ramMB || 0) + ' MB';
+    var upMin = Math.floor((d.uptimeSec || 0) / 60);
+    document.getElementById('kpiUptime').textContent = 'Uptime ' + (upMin >= 60 ? (Math.floor(upMin/60) + 'h ' + (upMin%60) + 'm') : (upMin + 'm'));
+    var vvLen = Array.isArray(d.viewOnceVault) ? d.viewOnceVault.length : (Array.isArray(d.viewOnceItems) ? d.viewOnceItems.length : (Array.isArray(d.vv) ? d.vv.length : 0));
+    var adLen = Array.isArray(d.antiDeleteVault) ? d.antiDeleteVault.length : (Array.isArray(d.antiDeleteItems) ? d.antiDeleteItems.length : (Array.isArray(d.antiDelete) ? d.antiDelete.length : 0));
+    var stLen = (d.statusVault && Array.isArray(d.statusVault.recentRecovered)) ? d.statusVault.recentRecovered.length : (Array.isArray(d.statusItems) ? d.statusItems.length : (Array.isArray(d.statuses) ? d.statuses.length : 0));
+    document.getElementById('kpiVault').textContent = vvLen + adLen + stLen;
+    document.getElementById('kpiVaultSub').textContent = vvLen + ' VV • ' + adLen + ' AD • ' + stLen + ' Status';
+
+    renderSessionsTable(sessions);
+    syncSessionDropdowns(sessions);
+    renderVault();
+  }).catch(function() {});
+}
+
+function renderSessionsTable(sessions) {
+  var tb = document.getElementById('sessionsTbody');
+  if (!sessions.length) { tb.innerHTML = '<tr><td colspan="5" class="muted">No active sessions yet.</td></tr>'; return; }
+  tb.innerHTML = sessions.map(function(s) {
+    var sid = s.sessionId || s.id || s.phone || '';
+    var st = s.status || s.connectionStatus || 'closed';
+    var badge = st === 'open' ? '<span class="badge b-on">● Online</span>' : (st === 'connecting' ? '<span class="badge b-warn">◌ Connecting</span>' : '<span class="badge b-off">○ Offline</span>');
+    return '<tr>'
+      + '<td class="mono"><b>' + esc(sid) + '</b></td>'
+      + '<td>' + esc(s.botName || s.name || 'Bot') + '</td>'
+      + '<td>' + badge + '</td>'
+      + '<td class="mono">' + esc((s.ramEstMB != null ? s.ramEstMB : (lastStatusData && lastStatusData.ramMB ? (lastStatusData.ramMB / Math.max(1, sessions.length)).toFixed(1) : '0')) + ' MB') + '</td>'
+      + '<td>' + esc(s.messagesHandled || s.msgCount || s.messageCount || 0) + '</td>'
+      + '<td style="white-space:nowrap;">'
+      + '<button class="btn btn-ghost btn-sm" onclick="jumpToSettings(\\'' + esc(sid) + '\\')">🎛 Settings</button> '
+      + '<button class="btn btn-primary btn-sm" onclick="jumpToVault(\\'' + esc(sid) + '\\')">💬 View Chat</button> '
+      + '<button class="btn btn-ghost btn-sm" onclick="reconnectSession(\\'' + esc(sid) + '\\')">↻</button> '
+      + '<button class="btn btn-danger btn-sm" onclick="logoutSession(\\'' + esc(sid) + '\\')">✕</button>'
+      + '</td></tr>';
+  }).join('');
+}
+
+function syncSessionDropdowns(sessions) {
+  var ids = sessions.map(function(s) { return s.sessionId || s.id || s.phone || ''; }).filter(Boolean);
+  var setSel = document.getElementById('settingsSessionSelect');
+  var prevSet = setSel.value;
+  setSel.innerHTML = ids.length ? ids.map(function(id) { return '<option value="' + esc(id) + '">Session: ' + esc(id) + '</option>'; }).join('') : '<option value="">No sessions</option>';
+  if (prevSet && ids.indexOf(prevSet) !== -1) setSel.value = prevSet;
+
+  var cmdSel = document.getElementById('cmdScopeSelect');
+  var prevCmd = cmdSel.value || 'global';
+  cmdSel.innerHTML = '<option value="global">🌐 Global (All Users)</option>' + ids.map(function(id) { return '<option value="session:' + esc(id) + '">👤 Session: ' + esc(id) + '</option>'; }).join('');
+  if (prevCmd === 'global' || ids.indexOf(prevCmd.replace('session:', '')) !== -1) cmdSel.value = prevCmd;
+
+  var mSel = document.getElementById('menuScopeSelect');
+  if (mSel) {
+    var prevM = mSel.value || 'global';
+    mSel.innerHTML = '<option value="global">🌐 Global (All Users)</option>' + ids.map(function(id) { return '<option value="session:' + esc(id) + '">👤 Session: ' + esc(id) + '</option>'; }).join('');
+    if (prevM === 'global' || ids.indexOf(prevM.replace('session:', '')) !== -1) mSel.value = prevM;
+  }
+
+  var cSel = document.getElementById('chatsSessionSelect');
+  if (cSel) {
+    var prevC = activeChatSessionId || '';
+    cSel.innerHTML = '<option value="">— Select Session First —</option>' + sessions.map(function(s) {
+      var id = s.sessionId || s.id || s.phone || '';
+      var lbl = (s.botName || s.name || 'Bot') + ' — ' + id;
+      return '<option value="' + esc(id) + '">' + esc(lbl) + '</option>';
+    }).join('');
+    if (prevC && ids.indexOf(prevC) !== -1) cSel.value = prevC;
+  }
+  renderChatSessionCards(sessions);
+
+  var vSel = document.getElementById('vaultSessionSelect');
+  var prevV = vSel.value || selectedSessionId;
+  vSel.innerHTML = '<option value="">All Sessions</option>' + ids.map(function(id) { return '<option value="' + esc(id) + '">Session: ' + esc(id) + '</option>'; }).join('');
+  if (prevV && ids.indexOf(prevV) !== -1) vSel.value = prevV;
+}
+
+function jumpToSettings(sid) {
+  switchTab('settings');
+  var sel = document.getElementById('settingsSessionSelect');
+  sel.value = sid;
+  loadUserSettings();
+}
+function jumpToVault(sid) {
+  selectedSessionId = sid;
+  var sel = document.getElementById('vaultSessionSelect');
+  sel.value = sid;
+  switchTab('vault');
+  refresh();
+}
+function onVaultSessionChange() {
+  selectedSessionId = document.getElementById('vaultSessionSelect').value;
+  refresh();
+}
+
+/* USER SETTINGS */
+function loadUserSettings() {
+  var sid = document.getElementById('settingsSessionSelect').value;
+  var grid = document.getElementById('userTogglesGrid');
+  if (!sid) { grid.innerHTML = '<div class="muted">Connect a WhatsApp session first.</div>'; return; }
+  grid.innerHTML = '<div class="muted">Loading settings for ' + esc(sid) + '...</div>';
+  if (lastStatusData && Array.isArray(lastStatusData.sessions)) {
+    var matchedSess = lastStatusData.sessions.find(function(x) { return (x.sessionId || x.id || x.phone) === sid; });
+    if (matchedSess) {
+      var bn = document.getElementById('editBrandBotName');
+      var on = document.getElementById('editBrandOwnerName');
+      if (bn) bn.value = matchedSess.botName || matchedSess.name || '';
+      if (on) on.value = matchedSess.ownerName || '';
+    }
+  }
+  fetch('/api/settings/get?session=' + encodeURIComponent(sid) + '&_=' + Date.now()).then(function(r) { return r.json(); }).then(function(d) {
+    if (!d.ok) { grid.innerHTML = '<div style="color:#fca5a5;">' + esc(d.error || 'Error') + '</div>'; return; }
+    grid.innerHTML = (d.settings || []).map(function(t) {
+      return '<div class="toggle-card ' + (t.value ? 'is-on' : '') + '" id="tcard-' + esc(t.key) + '">'
+        + '<div class="toggle-info"><b>' + esc(t.label) + '</b><small>' + esc(t.desc) + '</small></div>'
+        + '<label class="switch"><input type="checkbox" ' + (t.value ? 'checked' : '') + ' onchange="toggleUserSetting(\\'' + esc(sid) + '\\', \\'' + esc(t.key) + '\\', this.checked)" /><span class="slider"></span></label>'
+        + '</div>';
+    }).join('');
+  }).catch(function() { grid.innerHTML = '<div style="color:#fca5a5;">Failed to load settings.</div>'; });
+}
+
+function toggleUserSetting(sid, key, val) {
+  fetch('/api/settings/set', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sessionId: sid, key: key, value: Boolean(val) })
+  }).then(function(r) { return r.json(); }).then(function(d) {
+    if (!d.ok) { showToast('Error: ' + (d.error || 'Failed')); loadUserSettings(); return; }
+    var card = document.getElementById('tcard-' + key);
+    if (card) card.classList.toggle('is-on', Boolean(d.value));
+    showToast(key + ' turned ' + (d.value ? 'ON' : 'OFF') + ' for ' + sid);
   });
 }
 
-function reconnectAllOldSessions() {
-  fetch('/api/sessions/reconnect-all', { method: 'POST' }).then(function() {
-    showToast('Reconnecting old sessions...');
-    refresh();
+/* ALL COMMANDS ON/OFF MANAGER */
+function loadCommandsManager() {
+  if (!isUnlocked) return;
+  var scope = (document.getElementById('cmdScopeSelect') && document.getElementById('cmdScopeSelect').value) || 'global';
+  fetch('/api/commands/list?scope=' + encodeURIComponent(scope) + '&_=' + Date.now()).then(function(r) { return r.json(); }).then(function(d) {
+    if (!d.ok) return;
+    allCommandsFull = d.commands || [];
+    disabledCommandSet = new Set((d.disabledCommands || []).map(function(x) { return String(x).toLowerCase(); }));
+    customCommandsCache = d.customCommands || [];
+    document.getElementById('kpiCommands').textContent = allCommandsFull.length;
+    document.getElementById('kpiDisabled').textContent = disabledCommandSet.size + ' disabled (' + (scope === 'global' ? 'global' : scope.replace('session:', '')) + ')';
+    renderCategoryBar(d.categories || []);
+    renderCommandsManager();
+    renderCustomCmdList();
+  }).catch(function() {});
+}
+
+function renderCategoryBar(categories) {
+  var bar = document.getElementById('cmdCategoryBar');
+  var counts = {};
+  allCommandsFull.forEach(function(c) { counts[c.category] = (counts[c.category] || 0) + 1; });
+  var cats = categories.length ? categories : Object.keys(counts);
+  var html = '<button class="cat-chip ' + (selectedCmdCategory === 'all' ? 'active' : '') + '" onclick="selectCmdCategory(\\'all\\')">All (' + allCommandsFull.length + ')</button>';
+  cats.forEach(function(cat) {
+    html += '<button class="cat-chip ' + (selectedCmdCategory === cat ? 'active' : '') + '" onclick="selectCmdCategory(\\'' + esc(cat) + '\\')">' + esc(cat) + ' (' + (counts[cat] || 0) + ')</button>';
+  });
+  bar.innerHTML = html;
+}
+
+function selectCmdCategory(cat) {
+  selectedCmdCategory = cat;
+  var chips = document.querySelectorAll('.cat-chip');
+  for (var i = 0; i < chips.length; i++) {
+    var txt = chips[i].textContent.toLowerCase();
+    chips[i].classList.toggle('active', txt.indexOf(cat.toLowerCase() + ' (') === 0 || (cat === 'all' && txt.indexOf('all (') === 0));
+  }
+  renderCommandsManager();
+}
+
+function getFilteredCommands() {
+  var q = (document.getElementById('cmdSearchInput').value || '').trim().toLowerCase();
+  var st = document.getElementById('cmdStateFilter').value || 'all';
+  return allCommandsFull.filter(function(c) {
+    if (selectedCmdCategory !== 'all' && c.category !== selectedCmdCategory) return false;
+    var isDisabled = disabledCommandSet.has(String(c.name).toLowerCase());
+    if (st === 'on' && isDisabled) return false;
+    if (st === 'off' && !isDisabled) return false;
+    if (q) {
+      var hay = (c.name + ' ' + (c.aliases || []).join(' ') + ' ' + (c.category || '') + ' ' + (c.description || '')).toLowerCase();
+      if (hay.indexOf(q) === -1) return false;
+    }
+    return true;
   });
 }
 
-function reconnectSession(sid) {
-  fetch('/api/sessions/reconnect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: sid }) }).then(function() {
-    showToast('Reconnecting ' + sid + '...');
-    refresh();
+function renderCommandsManager() {
+  var grid = document.getElementById('cmdManagerGrid');
+  var list = getFilteredCommands();
+  var scope = document.getElementById('cmdScopeSelect').value || 'global';
+  document.getElementById('cmdStatsLine').textContent = 'Showing ' + list.length + ' of ' + allCommandsFull.length + ' commands • Scope: ' + (scope === 'global' ? 'Global (All Users)' : scope.replace('session:', 'Session ')) + ' • ' + disabledCommandSet.size + ' OFF';
+  if (!list.length) { grid.innerHTML = '<div class="muted">No matching commands found.</div>'; return; }
+  grid.innerHTML = list.map(function(c) {
+    var key = String(c.name).toLowerCase();
+    var isEnabled = !disabledCommandSet.has(key);
+    var aliasTxt = (c.aliases && c.aliases.length) ? (' • ' + c.aliases.slice(0, 3).join(', ')) : '';
+    return '<div class="cmd-card ' + (isEnabled ? '' : 'disabled') + '" id="ccard-' + esc(key) + '">'
+      + '<div class="cmd-meta">'
+      + '<div class="cmd-name">.' + esc(c.name) + '</div>'
+      + '<span class="cmd-cat">' + esc(c.category || 'general') + esc(aliasTxt) + '</span>'
+      + (c.description ? ('<div class="cmd-desc">' + esc(c.description) + '</div>') : '')
+      + '</div>'
+      + '<label class="switch"><input type="checkbox" ' + (isEnabled ? 'checked' : '') + ' onchange="toggleSingleCommand(\\'' + esc(key) + '\\', this.checked)" /><span class="slider"></span></label>'
+      + '</div>';
+  }).join('');
+}
+
+function toggleSingleCommand(cmdName, enabled) {
+  var scope = document.getElementById('cmdScopeSelect').value || 'global';
+  fetch('/api/commands/toggle', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scope: scope, name: cmdName, enabled: Boolean(enabled) })
+  }).then(function(r) { return r.json(); }).then(function(d) {
+    if (!d.ok) { showToast('Error: ' + (d.error || 'Failed')); loadCommandsManager(); return; }
+    disabledCommandSet = new Set((d.disabledCommands || []).map(function(x) { return String(x).toLowerCase(); }));
+    var card = document.getElementById('ccard-' + cmdName);
+    if (card) card.classList.toggle('disabled', !enabled);
+    document.getElementById('kpiDisabled').textContent = disabledCommandSet.size + ' disabled';
+    showToast('.' + cmdName + ' turned ' + (enabled ? 'ON' : 'OFF'));
+    renderCommandsManager();
   });
 }
 
+function bulkToggleVisible(enable) {
+  var list = getFilteredCommands().map(function(c) { return c.name; });
+  if (!list.length) return;
+  if (!confirm((enable ? 'Enable ' : 'Disable ') + list.length + ' visible commands?')) return;
+  var scope = document.getElementById('cmdScopeSelect').value || 'global';
+  fetch('/api/commands/bulk-toggle', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scope: scope, names: list, enabled: Boolean(enable) })
+  }).then(function(r) { return r.json(); }).then(function(d) {
+    if (!d.ok) { showToast('Error: ' + (d.error || 'Failed')); return; }
+    disabledCommandSet = new Set((d.disabledCommands || []).map(function(x) { return String(x).toLowerCase(); }));
+    renderCommandsManager();
+    showToast((enable ? 'Enabled ' : 'Disabled ') + list.length + ' commands!');
+  });
+}
+
+function reloadAllCommands() {
+  fetch('/api/commands/reload', { method: 'POST' }).then(function(r) { return r.json(); }).then(function(d) {
+    showToast(d.ok ? ('Reloaded ' + (d.totalCommands || 0) + ' commands!') : ('Reload failed: ' + (d.error || '')));
+    loadCommandsManager();
+  });
+}
+
+function renderCustomCmdList() {
+  var box = document.getElementById('customCmdList');
+  if (!customCommandsCache.length) { box.innerHTML = 'No custom commands yet.'; return; }
+  box.innerHTML = customCommandsCache.map(function(c) {
+    return '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border-soft);">'
+      + '<div><b style="color:var(--cyan);">.' + esc(c.name) + '</b> <span class="muted">' + esc(c.description || '') + '</span></div>'
+      + '<div><button class="btn btn-sm btn-ghost" onclick="editCustomCmd(\\'' + esc(c.name) + '\\')">✏ Edit</button> '
+      + '<button class="btn btn-sm btn-danger" onclick="deleteCustomCmd(\\'' + esc(c.name) + '\\')">🗑 Delete</button></div></div>';
+  }).join('');
+}
+
+/* VAULT */
+/* DEDICATED WHATSAPP WEB CHATS SECTION */
+var cachedChatsList = [];
+var activeChatJid = '';
+var activeChatSessionId = '';
+var activeChatFilter = 'all';
+var chatAutoTimer = null;
+
+function renderChatSessionCards(sessions) {
+  var box = document.getElementById('chatSessionCards');
+  if (!box) return;
+  var list = Array.isArray(sessions) ? sessions : ((lastStatusData && Array.isArray(lastStatusData.sessions)) ? lastStatusData.sessions : []);
+  if (!list.length) {
+    box.innerHTML = '<div class="muted" style="font-size:12.5px;">No WhatsApp sessions connected yet.</div>';
+    return;
+  }
+  box.innerHTML = list.map(function(s) {
+    var sid = s.sessionId || s.id || s.phone || '';
+    var bname = s.botName || s.name || s.ownerName || 'Bot Session';
+    var st = s.status || s.connectionStatus || 'closed';
+    var isOn = st === 'open';
+    var activeCls = (activeChatSessionId && activeChatSessionId === sid) ? 'active' : '';
+    return '<button type="button" class="session-pick-card ' + activeCls + '" data-sid="' + esc(sid) + '" onclick="selectChatSession(this.dataset.sid)">'
+      + '<span class="session-pick-dot ' + (isOn ? 'online' : '') + '"></span>'
+      + '<span style="min-width:0;">'
+        + '<span class="session-pick-name" style="display:block;">' + esc(bname) + '</span>'
+        + '<span class="session-pick-num" style="display:block;">' + esc(sid) + ' • ' + (isOn ? 'Online' : 'Offline') + '</span>'
+      + '</span>'
+    + '</button>';
+  }).join('');
+}
+
+function sendChatReply() {
+  var inp = document.getElementById('chatReplyInput');
+  var btn = document.getElementById('chatSendBtn');
+  var text = (inp ? inp.value : '').trim();
+  if (!text || !activeChatSessionId || !activeChatJid) return;
+  if (btn) btn.disabled = true;
+  fetch('/api/chats/send', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sessionId: activeChatSessionId, chat: activeChatJid, text: text })
+  }).then(function(r) { return r.json(); }).then(function(d) {
+    if (btn) btn.disabled = false;
+    if (!d || !d.ok) {
+      showToast((d && d.error) ? d.error : 'Send failed');
+      return;
+    }
+    if (inp) inp.value = '';
+    openChatThread(activeChatJid, true);
+    loadChats(true);
+  }).catch(function() {
+    if (btn) btn.disabled = false;
+    showToast('Network error while sending');
+  });
+}
+
+function selectChatSession(sid) {
+  var rb = document.getElementById('chatReplyBar'); if (rb) rb.classList.add('hidden');
+  activeChatSessionId = String(sid || '').trim();
+  activeChatJid = '';
+  var sel = document.getElementById('chatsSessionSelect');
+  if (sel) sel.value = activeChatSessionId;
+  renderChatSessionCards();
+  updateChatSessionGateUI();
+  if (activeChatSessionId) {
+    loadChats(false);
+    startChatAutoRefresh();
+  }
+}
+
+function updateChatSessionGateUI() {
+  var promptEl = document.getElementById('chatSelectPrompt');
+  var wsEl = document.getElementById('chatWorkspace');
+  var hasSess = Boolean(activeChatSessionId);
+  if (promptEl) promptEl.classList.toggle('hidden', hasSess);
+  if (wsEl) wsEl.classList.toggle('hidden', !hasSess);
+}
+
+function refreshSessionsAndChats() {
+  refresh();
+  if (activeChatSessionId) loadChats(false);
+}
+
+function setChatFilter(mode, btn) {
+  activeChatFilter = mode || 'all';
+  var pills = document.querySelectorAll('#waFilterBar .wa-filter-pill');
+  for (var i = 0; i < pills.length; i++) pills[i].classList.remove('active');
+  if (btn) btn.classList.add('active');
+  renderChatList();
+}
+function startChatAutoRefresh() {
+  if (chatAutoTimer) clearInterval(chatAutoTimer);
+  chatAutoTimer = setInterval(function() {
+    var pane = document.getElementById('tab-chats');
+    if (isUnlocked && activeChatSessionId && pane && !pane.classList.contains('hidden')) {
+      loadChats(true);
+    }
+  }, 5000);
+}
+function formatChatTime(ts) {
+  if (!ts) return '';
+  try {
+    var d = new Date(Number(ts));
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  } catch (_) { return ''; }
+}
+function formatChatDateTime(ts) {
+  if (!ts) return '';
+  try {
+    var d = new Date(Number(ts));
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleDateString([], { day: '2-digit', month: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  } catch (_) { return ''; }
+}
+function formatDayLabel(ts) {
+  if (!ts) return '';
+  try {
+    var d = new Date(Number(ts));
+    if (isNaN(d.getTime())) return '';
+    var today = new Date();
+    if (d.toDateString() === today.toDateString()) return 'Today';
+    var y = new Date(today.getTime() - 86400000);
+    if (d.toDateString() === y.toDateString()) return 'Yesterday';
+    return d.toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' });
+  } catch (_) { return ''; }
+}
+function onChatsSessionChange() {
+  var sel = document.getElementById('chatsSessionSelect');
+  selectChatSession(sel ? sel.value : '');
+}
+function loadChats(silent) {
+  if (!isUnlocked) return;
+  renderChatSessionCards();
+  updateChatSessionGateUI();
+  var sid = activeChatSessionId;
+  if (!sid) return;
+  var q = '?session=' + encodeURIComponent(sid);
+  fetch('/api/chats' + q + (q ? '&' : '?') + '_=' + Date.now()).then(function(r) {
+    if (r.status === 401) { applyAuthUI(false); return null; }
+    return r.json();
+  }).then(function(d) {
+    if (!d || !d.ok) return;
+    cachedChatsList = Array.isArray(d.chats) ? d.chats : [];
+    var sum = document.getElementById('chatSummaryRow');
+    if (sum) {
+      sum.innerHTML = '<span class="chat-summary-pill">' + (d.totalChats || 0) + ' Chats</span>'
+        + '<span class="chat-summary-pill">' + (d.totalMessages || 0) + ' Messages</span>'
+        + '<span class="chat-summary-pill">' + (d.totalUsers || 0) + ' Users</span>';
+    }
+    renderChatList();
+    if (activeChatJid) {
+      var exists = cachedChatsList.some(function(c) { return c.chat === activeChatJid; });
+      if (exists) openChatThread(activeChatJid, Boolean(silent));
+      else activeChatJid = '';
+    }
+  }).catch(function() {});
+}
+function renderChatList() {
+  var box = document.getElementById('chatListBox');
+  if (!box) return;
+  var q = (document.getElementById('chatSearchInput')?.value || '').trim().toLowerCase();
+  var list = cachedChatsList.filter(function(c) {
+    if (activeChatFilter === 'users' && c.isGroup) return false;
+    if (activeChatFilter === 'groups' && !c.isGroup) return false;
+    if (activeChatFilter === 'viewonce' && String(c.lastMessage?.type || '').indexOf('viewonce') !== 0 && !c.hasViewOnce) return false;
+    if (!q) return true;
+    var hay = ((c.title || '') + ' ' + (c.chat || '') + ' ' + (c.lastMessage?.text || '')).toLowerCase();
+    return hay.indexOf(q) !== -1;
+  });
+  if (!list.length) {
+    box.innerHTML = '<div class="chat-empty">' + (q ? 'No matching chats.' : 'No normal chats logged yet. Send or receive a WhatsApp message to see it here.') + '</div>';
+    return;
+  }
+  box.innerHTML = list.map(function(c) {
+    var initials = String(c.title || '?').replace(/[^a-zA-Z0-9؀-ۿ ]/g, '').trim().slice(0, 2).toUpperCase() || 'CH';
+    var isActive = activeChatJid === c.chat;
+    var previewPrefix = c.lastMessage?.fromMe ? 'You: ' : '';
+    var previewTxt = previewPrefix + (c.lastMessage?.text || '[' + (c.lastMessage?.type || 'msg') + ']');
+    return '<div class="chat-item ' + (isActive ? 'active' : '') + '" data-jid="' + esc(c.chat) + '" onclick="openChatThread(this.dataset.jid, false)">'
+      + '<div class="chat-avatar ' + (c.isGroup ? 'group' : '') + '">' + esc(initials) + '</div>'
+      + '<div class="chat-item-body">'
+        + '<div class="chat-item-top">'
+          + '<span class="chat-item-name">' + (c.isGroup ? '👥 ' : '') + esc(c.title || c.chat) + '</span>'
+          + '<span class="chat-item-time">' + esc(formatChatTime(c.lastMessage?.ts)) + '</span>'
+        + '</div>'
+        + '<div class="chat-item-bottom">'
+          + '<span class="chat-item-preview">' + esc(previewTxt) + '</span>'
+          + '<span class="chat-count-badge">' + (c.messageCount || 0) + ' msgs</span>'
+        + '</div>'
+      + '</div>'
+    + '</div>';
+  }).join('');
+}
+function openChatThread(jid, silent) {
+  activeChatJid = jid;
+  renderChatList();
+  var head = document.getElementById('chatThreadHead');
+  var body = document.getElementById('chatThreadBody');
+  var sid = activeChatSessionId;
+  var meta = cachedChatsList.find(function(c) { return c.chat === jid; }) || { title: jid, chat: jid, messageCount: 0 };
+  var initials = String(meta.title || '?').replace(/[^a-zA-Z0-9؀-ۿ ]/g, '').trim().slice(0, 2).toUpperCase() || 'CH';
+  if (head) {
+    head.innerHTML = '<div style="display:flex;align-items:center;gap:11px;min-width:0;">'
+      + '<div class="chat-avatar ' + (meta.isGroup ? 'group' : '') + '" style="width:38px;height:38px;font-size:13px;">' + esc(initials) + '</div>'
+      + '<div style="min-width:0;">'
+      + '<div style="font-size:14.5px;font-weight:700;color:#f1f5f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + (meta.isGroup ? '👥 ' : '') + esc(meta.title || jid) + '</div>'
+      + '<div class="muted mono" style="font-size:11px;">' + esc(String(jid).split('@')[0]) + (meta.sessionId ? ' • Session: ' + esc(meta.sessionId) : '') + '</div>'
+      + '</div></div>'
+      + '<span class="chat-summary-pill">' + (meta.messageCount || 0) + ' msgs' + (meta.uniqueSenders ? ' • ' + meta.uniqueSenders + ' users' : '') + '</span>';
+  }
+  var replyBar = document.getElementById('chatReplyBar');
+  if (replyBar) replyBar.classList.remove('hidden');
+  if (body && !silent) body.innerHTML = '<div class="chat-empty">Loading messages...</div>';
+  var qs = '?chat=' + encodeURIComponent(jid) + (sid ? '&session=' + encodeURIComponent(sid) : '') + '&_=' + Date.now();
+  fetch('/api/chats' + qs).then(function(r) { return r.json(); }).then(function(d) {
+    if (!body) return;
+    if (!d || !d.ok || !Array.isArray(d.messages) || !d.messages.length) {
+      body.innerHTML = '<div class="chat-empty">No messages found for this chat yet.</div>';
+      return;
+    }
+    var wasNearBottom = (body.scrollHeight - body.scrollTop - body.clientHeight) < 80;
+    var lastDay = '';
+    var html = '';
+    for (var i = 0; i < d.messages.length; i++) {
+      var m = d.messages[i];
+      var dayLbl = formatDayLabel(m.ts);
+      if (dayLbl && dayLbl !== lastDay) {
+        html += '<div class="chat-date-divider">' + esc(dayLbl) + '</div>';
+        lastDay = dayLbl;
+      }
+      var who = m.fromMe ? 'You (Bot)' : (m.senderName || String(m.sender || '').split('@')[0] || 'User');
+      var cls = m.fromMe ? 'out' : 'in';
+      var isVO = String(m.type || '').indexOf('viewonce') === 0;
+      var tagHtml = isVO ? '<div class="chat-bubble-tag">👁 View Once</div>' : '';
+      var tickHtml = m.fromMe ? '<span class="chat-tick">✓✓</span>' : '';
+      var mType = String(m.type || 'text').replace(/^viewonce_/, '').toLowerCase();
+      var mediaEl = '';
+      if (m.mediaUrl) {
+        if (mType === 'voice' || mType === 'audio') {
+          mediaEl = '<audio class="chat-media-audio" controls preload="metadata" src="' + esc(m.mediaUrl) + '"></audio>';
+        } else if (mType === 'sticker') {
+          mediaEl = '<img class="chat-sticker-img" src="' + esc(m.mediaUrl) + '" loading="lazy" alt="Sticker" />';
+        } else if (mType === 'video') {
+          mediaEl = '<video class="chat-media-video" controls preload="metadata" src="' + esc(m.mediaUrl) + '"></video>';
+        } else if (mType === 'image') {
+          mediaEl = '<img class="chat-media-img" src="' + esc(m.mediaUrl) + '" loading="lazy" onclick="window.open(this.src)" alt="Photo" />';
+        }
+      }
+      var showText = m.text && !(mediaEl && (m.text === '[Voice Note]' || m.text === '[Audio]' || m.text === '[Sticker]' || m.text === '[Image]' || m.text === '[Video]'));
+      html += '<div class="chat-bubble ' + cls + '">'
+        + (!m.fromMe ? '<div class="chat-bubble-sender">' + esc(who) + '</div>' : '')
+        + tagHtml
+        + mediaEl
+        + (showText ? '<div>' + esc(m.text) + '</div>' : (!mediaEl ? '<div>' + esc('[' + (m.type || 'message') + ']') + '</div>' : ''))
+        + '<div class="chat-bubble-meta"><span>' + esc(formatChatTime(m.ts)) + '</span>' + tickHtml + '</div>'
+      + '</div>';
+    }
+    body.innerHTML = html;
+    if (!silent || wasNearBottom) body.scrollTop = body.scrollHeight;
+  }).catch(function() {
+    if (body && !silent) body.innerHTML = '<div class="chat-empty">Failed to load messages.</div>';
+  });
+}
+
+function renderVault() {
+  if (!lastStatusData) return;
+  var kind = document.getElementById('vaultKindSelect').value;
+  var grid = document.getElementById('vaultGrid');
+  var items = kind === 'vv'
+    ? (Array.isArray(lastStatusData.viewOnceVault) ? lastStatusData.viewOnceVault : (lastStatusData.viewOnceItems || lastStatusData.vv || []))
+    : (kind === 'status'
+      ? ((lastStatusData.statusVault && Array.isArray(lastStatusData.statusVault.recentRecovered)) ? lastStatusData.statusVault.recentRecovered : (lastStatusData.statusItems || lastStatusData.statuses || []))
+      : (Array.isArray(lastStatusData.antiDeleteVault) ? lastStatusData.antiDeleteVault : (lastStatusData.antiDeleteItems || (Array.isArray(lastStatusData.antiDelete) ? lastStatusData.antiDelete : []))));
+  if (!items.length) {
+    grid.innerHTML = '<div class="muted">No recovered ' + esc(kind) + ' items for this session yet.</div>';
+    return;
+  }
+  grid.innerHTML = items.slice(0, 60).map(function(it) {
+    var mediaHtml = '';
+    var fn = it.diskFile || it.fileName || it.filename || '';
+    var url = it.mediaUrl || (fn ? ('/api/media/' + kind + '/' + encodeURIComponent(fn)) : '');
+    var dlUrl = it.downloadUrl || (url ? (url + '?download=1') : '');
+    if (url) {
+      var lower = (fn || url).toLowerCase();
+      var mtype = String(it.mediaType || it.mimetype || '').toLowerCase();
+      if (lower.endsWith('.mp4') || lower.endsWith('.webm') || mtype.indexOf('video') !== -1) {
+        mediaHtml = '<video controls preload="metadata" src="' + url + '"></video>';
+      } else if (lower.endsWith('.mp3') || lower.endsWith('.ogg') || lower.endsWith('.opus') || lower.endsWith('.wav') || mtype.indexOf('audio') !== -1 || mtype.indexOf('voice') !== -1) {
+        mediaHtml = '<audio controls style="width:100%;" src="' + url + '"></audio>';
+      } else {
+        mediaHtml = '<img src="' + url + '" loading="lazy" />';
+      }
+    }
+    var txt = it.text || it.caption || '';
+    var timeTxt = it.time ? formatChatDateTime(it.time) : (it.ts ? formatChatDateTime(it.ts) : '');
+    var dlBtn = dlUrl ? ('<a class="btn btn-ghost btn-sm" style="text-decoration:none;justify-content:center;" href="' + dlUrl + '" download>⬇ Download</a>') : '';
+    return '<div class="vault-item">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--muted);"><b>' + esc(it.sender || it.from || 'Unknown') + '</b><span>' + esc(it.status || it.chatType || it.sessionId || '') + '</span></div>'
+      + mediaHtml
+      + (txt ? ('<div class="vault-text">' + esc(txt) + '</div>') : '')
+      + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:auto;">'
+        + '<span class="muted" style="font-size:10.5px;">' + esc(timeTxt) + '</span>'
+        + dlBtn
+      + '</div>'
+      + '</div>';
+  }).join('');
+}
+
+/* ACTIONS */
+function reconnectAllOldSessions() { fetch('/api/sessions/reconnect-all', { method: 'POST' }).then(function() { showToast('Reconnecting all sessions...'); refresh(); }); }
+function reconnectSession(sid) { fetch('/api/sessions/reconnect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: sid }) }).then(function() { showToast('Reconnecting ' + sid + '...'); refresh(); }); }
 function logoutSession(sid) {
   if (!confirm('Logout and remove session ' + sid + '?')) return;
   fetch('/api/sessions/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: sid }) }).then(function() {
@@ -965,48 +1755,14 @@ function logoutSession(sid) {
     refresh();
   });
 }
-
 function clearAllCache() {
   var q = selectedSessionId ? ('?session=' + encodeURIComponent(selectedSessionId)) : '';
-  fetch('/api/cache/clear' + q, { method: 'POST' }).then(function() {
-    showToast('Cache cleared!');
-    refresh();
-  });
+  fetch('/api/cache/clear' + q, { method: 'POST' }).then(function() { showToast('Cache cleared!'); refresh(); });
 }
 
-function reloadAllCommands() {
-  fetch('/api/commands/reload', { method: 'POST' }).then(function(r) { return r.json(); }).then(function(d) {
-    showToast(d.ok ? ('Reloaded ' + (d.totalCommands || 0) + ' commands!') : ('Reload failed: ' + (d.error || '')));
-    loadCustomCommandsList();
-  });
-}
-
-function filterCmdBrowser() {
-  var q = (document.getElementById('cmdSearchInput').value || '').toLowerCase();
-  var grid = document.getElementById('cmdPillGrid');
-  var filtered = allKnownCommands.filter(function(n) { return n.toLowerCase().indexOf(q) !== -1; });
-  grid.innerHTML = filtered.map(function(n) { return '<span class="cmd-chip">.' + esc(n) + '</span>'; }).join('');
-}
-
-function loadCustomCommandsList() {
-  fetch('/api/commands/list?_=' + Date.now()).then(function(r) { return r.json(); }).then(function(d) {
-    if (!d.ok) return;
-    allKnownCommands = d.allCommandNames || [];
-    customCommandsCache = d.customCommands || [];
-    filterCmdBrowser();
-    var box = document.getElementById('customCmdList');
-    if (!customCommandsCache.length) { box.innerHTML = ''; return; }
-    box.innerHTML = customCommandsCache.map(function(c) {
-      return '<div class="custom-item"><div><b>.' + esc(c.name) + '</b> <span class="muted">' + esc(c.description || '') + '</span></div>'
-        + '<div><button class="btn btn-sm btn-ghost" onclick="editCustomCmd(\\'' + esc(c.name) + '\\')">✏ Edit</button> '
-        + '<button class="btn btn-sm btn-danger" onclick="deleteCustomCmd(\\'' + esc(c.name) + '\\')">🗑 Delete</button></div></div>';
-    }).join('');
-  }).catch(function() {});
-}
-
+/* CUSTOM COMMAND MODAL */
 function openAddCmdModal() { document.getElementById('addCmdModal').classList.remove('hidden'); }
 function closeAddCmdModal() { document.getElementById('addCmdModal').classList.add('hidden'); }
-
 function editCustomCmd(name) {
   var item = customCommandsCache.find(function(x) { return x.name === name; });
   if (!item) return;
@@ -1017,14 +1773,7 @@ function editCustomCmd(name) {
   document.getElementById('newCmdCode').value = item.code || '';
   openAddCmdModal();
 }
-
-function deleteCustomCmd(name) {
-  fetch('/api/commands/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name }) }).then(function() {
-    showToast('Deleted .' + name);
-    loadCustomCommandsList();
-  });
-}
-
+function deleteCustomCmd(name) { fetch('/api/commands/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name }) }).then(function() { showToast('Deleted .' + name); loadCommandsManager(); }); }
 function saveNewCommand() {
   var st = document.getElementById('addCmdStatus');
   st.textContent = 'Saving...';
@@ -1042,24 +1791,288 @@ function saveNewCommand() {
     if (!d.ok) { st.textContent = 'Error: ' + (d.error || 'Failed'); return; }
     st.textContent = 'Saved successfully!';
     showToast('Custom command saved!');
-    loadCustomCommandsList();
+    loadCommandsManager();
   });
 }
 
-function openEditFileModal() {
-  document.getElementById('editFileModal').classList.remove('hidden');
-  document.getElementById('restartAfterSaveBtn').classList.add('hidden');
+
+/* DIRECTORY BROWSER (ZERO-REGEX SLASH HELPER) */
+var currentDirPath = '';
+function trimSlashes(s) {
+  s = String(s || '').trim().split(String.fromCharCode(92)).join('/');
+  while (s.charAt(0) === '/') s = s.slice(1);
+  while (s.charAt(s.length - 1) === '/') s = s.slice(0, -1);
+  return s;
+}
+function fmtBytes(n) {
+  n = Number(n || 0);
+  if (n < 1024) return n + ' B';
+  if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+  return (n / 1048576).toFixed(2) + ' MB';
+}
+function loadDirectory(dirPath) {
+  currentDirPath = trimSlashes(dirPath || '');
+  var st = document.getElementById('dirStatus');
+  var box = document.getElementById('dirEntriesList');
+  var bc = document.getElementById('dirBreadcrumb');
+  if (!st || !box) return;
+  st.textContent = 'Loading ' + (currentDirPath || 'Root') + '...';
+  fetch('/api/files/browse?dir=' + encodeURIComponent(currentDirPath) + '&_=' + Date.now())
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (!d.ok) { st.textContent = 'Error: ' + (d.error || 'Failed'); return; }
+      currentDirPath = d.dir || '';
+      if (bc) {
+        var parts = currentDirPath ? currentDirPath.split('/') : [];
+        var html = '<a href="javascript:void(0)" onclick="loadDirectory(\\x27\\x27)" style="color:#93c5fd;text-decoration:none;font-weight:600;">Root</a>';
+        var acc = '';
+        for (var i = 0; i < parts.length; i++) {
+          acc = acc ? (acc + '/' + parts[i]) : parts[i];
+          html += ' / <a href="javascript:void(0)" onclick="loadDirectory(\\x27' + esc(acc) + '\\x27)" style="color:#93c5fd;text-decoration:none;font-weight:600;">' + esc(parts[i]) + '</a>';
+        }
+        bc.innerHTML = html;
+      }
+      var folders = d.folders || [];
+      var files = d.files || [];
+      var rows = [];
+      for (var j = 0; j < folders.length; j++) {
+        var fd = folders[j];
+        rows.push(
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-radius:8px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);">' +
+          '<a href="javascript:void(0)" onclick="loadDirectory(\\x27' + esc(fd.path) + '\\x27)" style="color:#fde68a;text-decoration:none;font-weight:600;flex:1;">📁 ' + esc(fd.name) + '</a>' +
+          '<button class="btn btn-ghost btn-sm" onclick="loadDirectory(\\x27' + esc(fd.path) + '\\x27)">Open</button>' +
+          '<button class="btn btn-danger btn-sm" onclick="dirDeleteItem(\\x27' + esc(fd.path) + '\\x27, true)">🗑</button>' +
+          '</div>'
+        );
+      }
+      for (var k = 0; k < files.length; k++) {
+        var fl = files[k];
+        var icon = (fl.ext === '.json') ? '🧩' : ((fl.ext === '.png' || fl.ext === '.jpg' || fl.ext === '.jpeg' || fl.ext === '.webp' || fl.ext === '.gif') ? '🖼️' : '📄');
+        var editBtn = fl.isText
+          ? '<button class="btn btn-primary btn-sm" onclick="dirEditFile(\\x27' + esc(fl.path) + '\\x27)">✏️ Edit</button>'
+          : '';
+        rows.push(
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-radius:8px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.06);">' +
+          '<div style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + icon + ' <b>' + esc(fl.name) + '</b> <span class="muted" style="font-size:11px;">(' + fmtBytes(fl.size) + ')</span></div>' +
+          '<div style="display:flex;gap:6px;flex-shrink:0;">' +
+          editBtn +
+          '<button class="btn btn-ghost btn-sm" onclick="window.location.href=\\x27/api/files/download?file=\\x27+encodeURIComponent(\\x27' + esc(fl.path) + '\\x27)">⬇</button>' +
+          '<button class="btn btn-danger btn-sm" onclick="dirDeleteItem(\\x27' + esc(fl.path) + '\\x27, false)">🗑</button>' +
+          '</div></div>'
+        );
+      }
+      box.innerHTML = rows.length ? rows.join('') : '<div class="muted" style="padding:14px;text-align:center;">This folder is empty. Create or upload files above.</div>';
+      st.textContent = 'Showing ' + folders.length + ' folder(s) & ' + files.length + ' file(s) in /' + (currentDirPath || '');
+    })
+    .catch(function(e) { st.textContent = 'Error: ' + e.message; });
+}
+function dirGoUp() {
+  if (!currentDirPath) return;
+  var parts = currentDirPath.split('/');
+  parts.pop();
+  loadDirectory(parts.join('/'));
+}
+function dirCreateFolder() {
+  var inp = document.getElementById('dirNewFolderName');
+  var name = trimSlashes(inp.value || '');
+  if (!name) { showToast('Enter a folder name'); return; }
+  var target = currentDirPath ? (currentDirPath + '/' + name) : name;
+  fetch('/api/files/create-folder', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ folder: target })
+  }).then(function(r) { return r.json(); }).then(function(d) {
+    if (!d.ok) { showToast('Error: ' + (d.error || 'Failed')); return; }
+    inp.value = '';
+    showToast('Folder created: ' + d.folder);
+    loadDirectory(currentDirPath);
+  });
+}
+function dirCreateFile() {
+  var inp = document.getElementById('dirNewFileName');
+  var name = trimSlashes(inp.value || '');
+  if (!name) { showToast('Enter a file name'); return; }
+  var target = currentDirPath ? (currentDirPath + '/' + name) : name;
+  fetch('/api/files/create-file', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ file: target, content: '' })
+  }).then(function(r) { return r.json(); }).then(function(d) {
+    if (!d.ok) { showToast('Error: ' + (d.error || 'Failed')); return; }
+    inp.value = '';
+    showToast('File created: ' + d.file);
+    loadDirectory(currentDirPath);
+  });
+}
+function dirEditFile(filePath) {
+  switchTab('code');
+  loadFileList(filePath);
+}
+function dirDeleteItem(itemPath, isFolder) {
+  if (!confirm('Delete ' + (isFolder ? 'folder' : 'file') + ' "' + itemPath + '" permanently?')) return;
+  fetch('/api/files/delete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ target: itemPath })
+  }).then(function(r) { return r.json(); }).then(function(d) {
+    if (!d.ok) { showToast('Error: ' + (d.error || 'Delete failed')); return; }
+    showToast('Deleted: ' + itemPath);
+    loadDirectory(currentDirPath);
+  });
+}
+function dirHandleUpload(input, isFolder) {
+  var list = input.files;
+  if (!list || !list.length) return;
+  var st = document.getElementById('dirStatus');
+  st.textContent = 'Reading ' + list.length + (isFolder ? ' folder file(s)...' : ' file(s)...');
+  var payload = [];
+  var idx = 0;
+  function next() {
+    if (idx >= list.length) {
+      st.textContent = 'Uploading to /' + (currentDirPath || '') + '...';
+      fetch('/api/files/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ targetDir: currentDirPath, files: payload })
+      }).then(function(r) { return r.json(); }).then(function(d) {
+        input.value = '';
+        if (!d.ok) { st.textContent = 'Upload error: ' + (d.error || 'Failed'); return; }
+        st.textContent = 'Uploaded ' + (d.saved ? d.saved.length : 0) + ' file(s) into /' + (currentDirPath || '');
+        showToast('Uploaded ' + (d.saved ? d.saved.length : 0) + ' file(s)!');
+        loadDirectory(currentDirPath);
+      }).catch(function(e) { input.value = ''; st.textContent = 'Upload error: ' + e.message; });
+      return;
+    }
+    var f = list[idx++];
+    var rel = (isFolder && f.webkitRelativePath) ? f.webkitRelativePath : f.name;
+    var r = new FileReader();
+    r.onload = function() {
+      var res = String(r.result || '');
+      var b64 = res.indexOf(',') !== -1 ? res.split(',')[1] : '';
+      payload.push({ path: rel, base64: b64 });
+      next();
+    };
+    r.onerror = function() { next(); };
+    r.readAsDataURL(f);
+  }
+  next();
+}
+
+/* CODE EDITOR & DOWNLOADS */
+function loadFileList(selectAfter) {
   fetch('/api/files/list?_=' + Date.now()).then(function(r) { return r.json(); }).then(function(d) {
+    filesLoadedOnce = true;
     var sel = document.getElementById('editFileSelect');
-    sel.innerHTML = (d.files || []).map(function(f) { return '<option value="' + esc(f) + '">' + esc(f) + '</option>'; }).join('');
-    if ((d.files || []).length) loadSelectedFile();
+    var prev = selectAfter || sel.value;
+    var files = d.files || [];
+    sel.innerHTML = files.map(function(f) { return '<option value="' + esc(f) + '">' + esc(f) + '</option>'; }).join('');
+    if (prev && files.indexOf(prev) !== -1) sel.value = prev;
+    var fbar = document.getElementById('folderSummaryBar');
+    if (fbar) {
+      var dirs = d.folders || [];
+      fbar.textContent = 'Folders (' + dirs.length + '): ' + (dirs.slice(0, 12).join(', ') || '(root)') + (dirs.length > 12 ? ' ...' : '') + ' | Files: ' + files.length;
+    }
+    if (files.length) loadSelectedFile();
   });
 }
-
-function closeEditFileModal() { document.getElementById('editFileModal').classList.add('hidden'); }
-
+function createNewFolder() {
+  var inp = document.getElementById('newFolderPath');
+  var folder = (inp.value || '').trim();
+  if (!folder) { showToast('Enter a folder path first'); return; }
+  var st = document.getElementById('editFileStatus');
+  st.textContent = 'Creating folder ' + folder + '...';
+  fetch('/api/files/create-folder', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ folder: folder })
+  }).then(function(r) { return r.json(); }).then(function(d) {
+    if (!d.ok) { st.textContent = 'Error: ' + (d.error || 'Failed'); return; }
+    st.textContent = 'Created folder: ' + d.folder;
+    inp.value = '';
+    showToast('Folder created: ' + d.folder);
+    loadFileList();
+  }).catch(function(e) { st.textContent = 'Error: ' + e.message; });
+}
+function createNewFile() {
+  var inp = document.getElementById('newFilePath');
+  var file = (inp.value || '').trim();
+  if (!file) { showToast('Enter a file path first'); return; }
+  var st = document.getElementById('editFileStatus');
+  st.textContent = 'Creating file ' + file + '...';
+  fetch('/api/files/create-file', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ file: file, content: '' })
+  }).then(function(r) { return r.json(); }).then(function(d) {
+    if (!d.ok) { st.textContent = 'Error: ' + (d.error || 'Failed'); return; }
+    st.textContent = 'Created file: ' + d.file;
+    inp.value = '';
+    showToast('File created: ' + d.file);
+    loadFileList(d.file);
+  }).catch(function(e) { st.textContent = 'Error: ' + e.message; });
+}
+function deleteSelectedFile() {
+  var file = document.getElementById('editFileSelect').value;
+  if (!file) { showToast('Select a file first'); return; }
+  if (!confirm('Delete file "' + file + '" permanently?')) return;
+  var st = document.getElementById('editFileStatus');
+  st.textContent = 'Deleting ' + file + '...';
+  fetch('/api/files/delete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ target: file })
+  }).then(function(r) { return r.json(); }).then(function(d) {
+    if (!d.ok) { st.textContent = 'Error: ' + (d.error || 'Delete failed'); return; }
+    st.textContent = 'Deleted ' + file;
+    document.getElementById('editFileContent').value = '';
+    showToast('Deleted ' + file);
+    loadFileList();
+  }).catch(function(e) { st.textContent = 'Error: ' + e.message; });
+}
+function handleFileUpload(input, isFolder) {
+  var list = input.files;
+  if (!list || !list.length) return;
+  var targetDir = trimSlashes((document.getElementById('uploadTargetDir') || {}).value || '');
+  var st = document.getElementById('editFileStatus');
+  st.textContent = 'Reading ' + list.length + (isFolder ? ' folder file(s)...' : ' file(s)...');
+  var filesPayload = [];
+  var idx = 0;
+  function readNext() {
+    if (idx >= list.length) {
+      st.textContent = 'Uploading ' + filesPayload.length + ' file(s)...';
+      fetch('/api/files/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ targetDir: targetDir, files: filesPayload })
+      }).then(function(r) { return r.json(); }).then(function(d) {
+        input.value = '';
+        if (!d.ok) { st.textContent = 'Upload error: ' + (d.error || 'Failed'); return; }
+        st.textContent = 'Uploaded ' + (d.saved ? d.saved.length : 0) + ' file(s)' + (d.skipped && d.skipped.length ? (' (skipped ' + d.skipped.length + ')') : '') + '!';
+        showToast('Uploaded ' + (d.saved ? d.saved.length : 0) + ' file(s)');
+        loadFileList(d.saved && d.saved.length === 1 ? d.saved[0] : undefined);
+      }).catch(function(e) {
+        input.value = '';
+        st.textContent = 'Upload error: ' + e.message;
+      });
+      return;
+    }
+    var f = list[idx++];
+    var rel = (isFolder && f.webkitRelativePath) ? f.webkitRelativePath : f.name;
+    var reader = new FileReader();
+    reader.onload = function() {
+      var res = String(reader.result || '');
+      var b64 = res.indexOf(',') !== -1 ? res.split(',')[1] : '';
+      filesPayload.push({ path: rel, base64: b64 });
+      readNext();
+    };
+    reader.onerror = function() { readNext(); };
+    reader.readAsDataURL(f);
+  }
+  readNext();
+}
 function loadSelectedFile() {
   var file = document.getElementById('editFileSelect').value;
+  if (!file) return;
   var st = document.getElementById('editFileStatus');
   st.textContent = 'Loading ' + file + '...';
   document.getElementById('restartAfterSaveBtn').classList.add('hidden');
@@ -1069,7 +2082,6 @@ function loadSelectedFile() {
     st.textContent = 'Loaded ' + file;
   });
 }
-
 function saveEditedFile() {
   var file = document.getElementById('editFileSelect').value;
   var content = document.getElementById('editFileContent').value;
@@ -1082,29 +2094,26 @@ function saveEditedFile() {
   }).then(function(r) { return r.json(); }).then(function(d) {
     if (!d.ok) { st.textContent = 'Error: ' + (d.error || 'Save failed'); return; }
     if (d.restartRequired) {
-      st.textContent = 'Saved ' + d.file + ' successfully! Click Restart Bot Now to apply changes.';
+      st.textContent = 'Saved ' + d.file + '! Click Restart Now to apply changes.';
       document.getElementById('restartAfterSaveBtn').classList.remove('hidden');
     } else {
       st.textContent = 'Saved & live-reloaded ' + d.file + ' (' + (d.totalCommands || 0) + ' commands)!';
       document.getElementById('restartAfterSaveBtn').classList.add('hidden');
     }
     showToast('Updated ' + d.file);
-    loadCustomCommandsList();
+    loadCommandsManager();
   });
 }
-
 function downloadSelectedFile() {
   var file = document.getElementById('editFileSelect').value;
   if (!file) { showToast('Select a file first'); return; }
   window.location.href = '/api/files/download?file=' + encodeURIComponent(file);
   showToast('Downloading ' + file + '...');
 }
-
 function downloadFullBotZip() {
   window.location.href = '/api/files/download-all?_=' + Date.now();
   showToast('Preparing full latest bot ZIP...');
 }
-
 function restartBotServer() {
   if (!confirm('Restart bot now to apply updated core files?')) return;
   showToast('Restarting bot...');
@@ -1113,9 +2122,294 @@ function restartBotServer() {
   });
 }
 
-refresh();
-loadCustomCommandsList();
-setInterval(refresh, 3000);
+/* MENU STYLE DESIGNER */
+var selectedMenuStyle = '4';
+function selectMenuStyle(st) {
+  selectedMenuStyle = String(st || '4');
+  ['1', '2', '3', '4'].forEach(function(k) {
+    var card = document.getElementById('mstyle-' + k);
+    var badge = document.getElementById('mbadge-' + k);
+    if (card) card.classList.toggle('is-on', k === selectedMenuStyle);
+    if (badge) badge.textContent = (k === selectedMenuStyle) ? '✓ Active' : 'Select';
+  });
+}
+function loadMenuConfig() {
+  if (!isUnlocked) return;
+  var scope = (document.getElementById('menuScopeSelect') && document.getElementById('menuScopeSelect').value) || 'global';
+  fetch('/api/menu/get?scope=' + encodeURIComponent(scope) + '&_=' + Date.now()).then(function(r) { return r.json(); }).then(function(d) {
+    if (!d.ok) return;
+    selectMenuStyle(d.menuStyle || '4');
+    document.getElementById('menuSaveStatus').textContent = 'Loaded menu style for ' + (scope === 'global' ? 'Global' : scope.replace('session:', 'Session ')) + ' (Active: Style ' + (d.menuStyle || '4') + ')';
+  }).catch(function() {});
+}
+function saveMenuConfig() {
+  var scope = (document.getElementById('menuScopeSelect') && document.getElementById('menuScopeSelect').value) || 'global';
+  var stEl = document.getElementById('menuSaveStatus');
+  stEl.textContent = 'Saving...';
+  fetch('/api/menu/set', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scope: scope, menuStyle: selectedMenuStyle })
+  }).then(function(r) { return r.json(); }).then(function(d) {
+    if (!d.ok) { stEl.textContent = 'Error: ' + (d.error || 'Failed'); return; }
+    stEl.textContent = 'Saved! Style ' + d.menuStyle + ' is now active for ' + (scope === 'global' ? 'Global' : scope.replace('session:', 'Session ')) + '.';
+    showToast('Menu Style ' + d.menuStyle + ' saved!');
+  }).catch(function() { stEl.textContent = 'Save failed.'; });
+}
+function saveSessionBrand() {
+  var sid = document.getElementById('settingsSessionSelect').value;
+  var botName = document.getElementById('editBrandBotName').value.trim();
+  var ownerName = document.getElementById('editBrandOwnerName').value.trim();
+  var st = document.getElementById('brandSaveStatus');
+  if (!sid) { st.textContent = 'Select a session first.'; return; }
+  st.textContent = 'Updating...';
+  fetch('/api/sessions/brand', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sessionId: sid, botName: botName, ownerName: ownerName })
+  }).then(function(r) { return r.json(); }).then(function(d) {
+    if (!d.ok) { st.textContent = 'Error: ' + (d.error || 'Failed'); return; }
+    st.textContent = 'Updated! Bot: ' + d.botName + ' • Owner: ' + d.ownerName + ' (live in .menu now)';
+    showToast('Updated name for ' + sid);
+    refresh();
+  }).catch(function() { st.textContent = 'Update failed.'; });
+}
+function clearAllBotData() {
+  if (!confirm('Clear ALL saved vault/cache data (View-Once, Anti-Delete, Status media & memory cache)? Connected WhatsApp sessions & code will stay SAFE.')) return;
+  fetch('/api/data/clear-all', { method: 'POST' }).then(function(r) { return r.json(); }).then(function(d) {
+    showToast(d.ok ? ('Cleared cache & media only (sessions safe)! Removed ' + (d.removedFiles || 0) + ' files • RAM: ' + d.ramMB + ' MB') : ('Error: ' + (d.error || 'Failed')));
+    refresh();
+  }).catch(function() { showToast('Clear data failed'); });
+}
+
+/* LIVE LOGS */
+var logsAutoTimer = null;
+function loadLiveLogs() {
+  if (!isUnlocked) return;
+  fetch('/api/logs?_=' + Date.now()).then(function(r) { return r.json(); }).then(function(d) {
+    var box = document.getElementById('liveLogsBox');
+    if (!box) return;
+    if (!d.ok || !Array.isArray(d.logs) || !d.logs.length) {
+      box.textContent = 'No logs yet.';
+      return;
+    }
+    box.textContent = d.logs.map(function(l) {
+      var t = new Date(l.ts || Date.now()).toLocaleTimeString('en-GB');
+      return '[' + t + '] [' + (l.level || 'INFO') + '] ' + (l.msg || '');
+    }).join('\\n');
+    box.scrollTop = box.scrollHeight;
+  }).catch(function() {});
+}
+function clearLiveLogs() {
+  fetch('/api/logs/clear', { method: 'POST' }).then(function() {
+    showToast('Logs cleared');
+    loadLiveLogs();
+  });
+}
+
+checkAuthStatus();
+function refreshStickerVault(preserveStatus) {
+  fetch('/api/stickers/list?_=' + Date.now()).then(function(r) { return r.json(); }).then(function(d) {
+    var total = Number(d.total || 0);
+    var cmdRange = total === 0 ? 'None yet' : (total === 1 ? '.sr1' : '.sr1 – .sr' + total);
+    var folderName = (d.folderName || 'stickers') + '/';
+
+    var b = document.getElementById('stickerVaultBadge');
+    if (b) {
+      b.textContent = total === 0
+        ? '0 Stickers Available'
+        : (total === 1 ? '1 Sticker Available (.sr1)' : total + ' Stickers Available (' + cmdRange + ')');
+    }
+    var sub = document.getElementById('stickerCmdRangeSub');
+    if (sub) sub.textContent = total > 0 ? cmdRange : '.sr1 – .srN';
+
+    var meta = document.getElementById('stickerVaultMeta');
+    if (meta) {
+      var sourcesList = Array.isArray(d.sources) ? d.sources : [];
+      var srcText = sourcesList.length
+        ? sourcesList.map(function(x) {
+            var isUnresolved = String(x.jid || '').indexOf('channel_code:') === 0 || String(x.jid || '').indexOf('group_code:') === 0;
+            return (x.label || x.jid) + (isUnresolved ? ' (JID unresolved)' : '');
+          }).join(' | ')
+        : 'None';
+      meta.innerHTML = 'Folder: <b>' + folderName + '</b> &bull; Available: <b>' + total + '</b> &bull; Commands: <b>' + cmdRange + '</b><br/>Watched (' + sourcesList.length + '): ' + srcText.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    var st = document.getElementById('stickerSourceStatus');
+    if (st && !preserveStatus && !st.textContent) {
+      st.textContent = total > 0
+        ? ('✅ ' + total + ' unique stickers ready (' + cmdRange + ') in ' + folderName)
+        : 'Abhi koi sticker save nahi hua. Channel/Group link paste karke Save Stickers dabayein.';
+    }
+  }).catch(function() {});
+}
+function followChannelAll() {
+  var inp = document.getElementById('followChannelInput');
+  var st = document.getElementById('followChannelStatus');
+  var url = (inp && inp.value || '').trim();
+  if (!url) { if (st) st.textContent = 'Channel link paste karein!'; return; }
+  if (st) st.textContent = 'Following from all connected sessions...';
+  fetch('/api/channel/follow', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: url })
+  }).then(function(r) { return r.json(); }).then(function(d) {
+    if (d.ok) {
+      if (st) st.textContent = '✅ Followed on ' + d.followed + ' session(s)' + (d.failed ? ' (' + d.failed + ' failed)' : '') + (d.channelName ? ' — ' + d.channelName : '') + (d.channelId ? ' [' + d.channelId + ']' : '');
+      showToast('Channel followed!');
+    } else {
+      if (st) st.textContent = '❌ ' + (d.error || 'Follow failed');
+    }
+  }).catch(function(e) { if (st) st.textContent = '❌ ' + e.message; });
+}
+function saveStickerSource() {
+  var inp = document.getElementById('stickerSourceInput');
+  var st = document.getElementById('stickerSourceStatus');
+  var url = (inp && inp.value || '').trim();
+  if (!url) { if (st) st.textContent = 'Channel link, Group JID/link ya Website sticker URL paste karein!'; return; }
+  if (st) st.textContent = 'Resolving JID & scanning unique stickers...';
+  fetch('/api/stickers/source', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: url })
+  }).then(function(r) { return r.json(); }).then(function(d) {
+    if (d.ok) {
+      var total = Number(d.totalSaved || 0);
+      var rangeTxt = total > 0 ? (' (Commands: .sr1 – .sr' + total + ')') : '';
+      var dupTxt = d.duplicates ? (' | Duplicates skipped: ' + d.duplicates) : '';
+      if (st) {
+        st.textContent = (d.newlySaved > 0 ? '✅' : 'ℹ️')
+          + ' New saved: ' + (d.newlySaved || 0)
+          + dupTxt
+          + ' | Total: ' + total
+          + rangeTxt
+          + (d.note ? ' — ' + d.note : '');
+      }
+      showToast(d.newlySaved > 0 ? ('Saved ' + d.newlySaved + ' new sticker(s)!') : 'Watch list updated!');
+      refreshStickerVault(true);
+    } else {
+      if (st) st.textContent = '❌ ' + (d.error || d.note || 'JID resolve nahi hua');
+      refreshStickerVault(true);
+    }
+  }).catch(function(e) { if (st) st.textContent = '❌ ' + e.message; });
+}
+function toggleStickerManager() {
+  var panel = document.getElementById('stickerManagerPanel');
+  var delAllBtn = document.getElementById('deleteAllStickersBtn');
+  if (!panel) return;
+  var willShow = panel.classList.contains('hidden');
+  panel.classList.toggle('hidden', !willShow);
+  if (delAllBtn) delAllBtn.classList.toggle('hidden', !willShow);
+  if (willShow) loadStickerManagerGrid();
+}
+function loadStickerManagerGrid() {
+  var grid = document.getElementById('stickerManagerGrid');
+  if (!grid) return;
+  grid.innerHTML = '<div class="muted" style="font-size:12px;">Loading stickers...</div>';
+  fetch('/api/stickers/list?_=' + Date.now()).then(function(r) { return r.json(); }).then(function(d) {
+    var items = Array.isArray(d.items) ? d.items : [];
+    if (!items.length) {
+      grid.innerHTML = '<div class="muted" style="font-size:12px;">Folder khali hai. Upload ya Save Stickers use karein.</div>';
+      return;
+    }
+    var html = '';
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      var fileUrl = '/api/stickers/file?name=' + encodeURIComponent(it.name) + '&_=' + Date.now();
+      var mediaHtml = '';
+      if (it.kind === 'video') {
+        mediaHtml = '<video src="' + fileUrl + '" controls playsinline preload="metadata"></video>';
+      } else if (it.kind === 'audio') {
+        mediaHtml = '<audio src="' + fileUrl + '" controls preload="metadata"></audio>';
+      } else {
+        mediaHtml = '<img src="' + fileUrl + '" loading="lazy" alt="' + it.command + '" />';
+      }
+      var safeName = String(it.name).replace(/'/g, "\'");
+      html += '<div class="stk-mgr-card">'
+        + mediaHtml
+        + '<div class="stk-mgr-cmd">' + it.command + '</div>'
+        + '<div class="stk-mgr-tag">' + (it.kind === 'video' ? '🔊 Video' : (it.kind === 'audio' ? '🔊 Audio' : 'WebP')) + '</div>'
+        + '<button class="btn btn-danger btn-sm" style="width:100%;justify-content:center;" data-name="' + safeName + '" onclick="deleteOneSticker(this.dataset.name)">🗑 Delete</button>'
+        + '</div>';
+    }
+    grid.innerHTML = html;
+  }).catch(function() {
+    grid.innerHTML = '<div class="muted" style="font-size:12px;">Load failed.</div>';
+  });
+}
+function deleteOneSticker(name) {
+  if (!confirm('Delete ' + name + '?')) return;
+  fetch('/api/stickers/delete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: name })
+  }).then(function(r) { return r.json(); }).then(function(d) {
+    if (d.ok) {
+      showToast('Deleted! Total: ' + (d.total || 0));
+      refreshStickerVault(true);
+      loadStickerManagerGrid();
+    } else {
+      showToast('Delete failed: ' + (d.error || 'error'));
+    }
+  }).catch(function(e) { showToast('Error: ' + e.message); });
+}
+function deleteAllStickers() {
+  if (!confirm('Sab saved stickers DELETE kar dein? Ye wapis nahi aayenge!')) return;
+  fetch('/api/stickers/delete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ all: true })
+  }).then(function(r) { return r.json(); }).then(function(d) {
+    if (d.ok) {
+      showToast('Deleted ' + (d.removed || 0) + ' sticker(s)');
+      refreshStickerVault(true);
+      loadStickerManagerGrid();
+    } else {
+      showToast('Delete failed: ' + (d.error || 'error'));
+    }
+  }).catch(function(e) { showToast('Error: ' + e.message); });
+}
+function uploadSelectedStickers(inputEl) {
+  var st = document.getElementById('stickerUploadStatus');
+  var files = inputEl && inputEl.files ? Array.prototype.slice.call(inputEl.files) : [];
+  if (!files.length) return;
+  if (st) st.textContent = 'Uploading ' + files.length + ' file(s)...';
+  var payloadFiles = [];
+  var remaining = files.length;
+  files.forEach(function(file) {
+    var reader = new FileReader();
+    reader.onload = function() {
+      var resStr = String(reader.result || '');
+      var base64 = resStr.indexOf(',') >= 0 ? resStr.split(',')[1] : resStr;
+      payloadFiles.push({ name: file.name, mime: file.type || '', dataBase64: base64 });
+      remaining--;
+      if (remaining === 0) {
+        fetch('/api/stickers/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ files: payloadFiles })
+        }).then(function(r) { return r.json(); }).then(function(d) {
+          if (d.ok) {
+            if (st) st.textContent = '✅ Uploaded: ' + (d.newlySaved || 0) + ' | Duplicates: ' + (d.duplicates || 0) + ' | Total: ' + (d.totalSaved || 0) + (d.commandRange && d.totalSaved > 0 ? ' (' + d.commandRange + ')' : '');
+            showToast('Upload complete!');
+            refreshStickerVault(true);
+            var panel = document.getElementById('stickerManagerPanel');
+            if (panel && !panel.classList.contains('hidden')) loadStickerManagerGrid();
+          } else {
+            if (st) st.textContent = '❌ ' + (d.error || 'Upload failed');
+          }
+          inputEl.value = '';
+        }).catch(function(e) {
+          if (st) st.textContent = '❌ ' + e.message;
+          inputEl.value = '';
+        });
+      }
+    };
+    reader.onerror = function() { remaining--; };
+    reader.readAsDataURL(file);
+  });
+}
+setTimeout(refreshStickerVault, 1500);
 </script>
 </body>
 </html>`;
@@ -1139,18 +2433,27 @@ function startWebServer(ctx) {
 
     const getRegistry = () => require(path.join(__dirname, '..', 'lib', 'registry'));
 
+    const requireAdmin = (req, res, searchParams) => {
+        if (isAdminAuthenticated(req, searchParams)) return true;
+        res.writeHead(401, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ ok: false, error: 'Admin password required.' }));
+        return false;
+    };
+
     const server = http.createServer((req, res) => {
         const [rawUrlPath, queryStr] = (req.url || '/').split('?');
         const urlPath = (rawUrlPath || '/').replace(/\/+$/, '') || '/';
         const searchParams = new URLSearchParams(queryStr || '');
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, X-Admin-Token');
 
         if (req.method === 'OPTIONS') {
             res.writeHead(204);
             return res.end();
         }
+
+        // PUBLIC ROUTES (no password required)
         if (req.method === 'GET' && (urlPath === '/health' || urlPath === '/healthz')) {
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
             return res.end(JSON.stringify({ ok: true, status: 'up', uptimeSec: Math.floor((Date.now() - BOT_START_TIME) / 1000) }));
@@ -1159,93 +2462,45 @@ function startWebServer(ctx) {
             res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
             return res.end(getDashboardHtml(ctx));
         }
-        if (req.method === 'GET' && urlPath === '/api/status') {
-            const reqSession = searchParams.get('session') || '';
-            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-            return res.end(JSON.stringify(getCombinedStatsPayload(reqSession)));
+        if (req.method === 'GET' && urlPath === '/api/auth/status') {
+            res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+            return res.end(JSON.stringify({ ok: true, authenticated: isAdminAuthenticated(req, searchParams) }));
         }
-        if (req.method === 'POST' && urlPath === '/api/cache/clear') {
-            try {
-                const reqSession = searchParams.get('session') || '';
-                clearGlobalSessionCaches(reqSession);
-                if (!reqSession) clearViewOnceCache();
-                clearAntiDeleteCache(reqSession);
-                if (typeof global.gc === 'function') {
-                    try { global.gc(); } catch (_) {}
-                }
-                res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-                return res.end(JSON.stringify({
-                    ok: true,
-                    ramMB: Number((process.memoryUsage().heapUsed / 1024 / 1024).toFixed(1))
-                }));
-            } catch (err) {
-                res.writeHead(500, { 'Content-Type': 'application/json' });
-                return res.end(JSON.stringify({ ok: false, error: err.message || 'Cache clear failed' }));
-            }
-        }
-        if (req.method === 'GET' && (urlPath.startsWith('/api/media/vv/') || urlPath.startsWith('/api/media/ad/') || urlPath.startsWith('/api/media/status/'))) {
-            const isVv = urlPath.startsWith('/api/media/vv/');
-            const isAd = urlPath.startsWith('/api/media/ad/');
-            const prefixLen = isVv ? '/api/media/vv/'.length : (isAd ? '/api/media/ad/'.length : '/api/media/status/'.length);
-            let rawName = '';
-            try { rawName = decodeURIComponent(urlPath.slice(prefixLen)); } catch (_) { rawName = ''; }
-            const safeName = path.basename(rawName);
-            const baseDir = isVv ? VV_MEDIA_DIR : (isAd ? ANTIDELETE_MEDIA_DIR : STATUS_MEDIA_DIR);
-            const filePath = path.join(baseDir, safeName);
-            if (!safeName || safeName.endsWith('.meta.json') || !fs.existsSync(filePath)) {
-                res.writeHead(404, { 'Content-Type': 'text/plain' });
-                return res.end('Media not found');
-            }
-            const ext = path.extname(safeName).toLowerCase();
-            const mimeMap = {
-                '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
-                '.webp': 'image/webp', '.gif': 'image/gif', '.mp4': 'video/mp4',
-                '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.mp3': 'audio/mpeg',
-                '.pdf': 'application/pdf', '.bin': 'application/octet-stream'
-            };
-            const mime = mimeMap[ext] || 'application/octet-stream';
-            const stat = fs.statSync(filePath);
-            const isDownload = String(req.url || '').includes('download=1');
-            const headers = {
-                'Content-Type': mime,
-                'Accept-Ranges': 'bytes',
-                'Cache-Control': 'no-store'
-            };
-            if (isDownload) {
-                headers['Content-Disposition'] = `attachment; filename="${safeName}"`;
-            }
-            const range = req.headers.range;
-            if (range && !isDownload) {
-                const m = /^bytes=(\d*)-(\d*)$/.exec(range);
-                const start = m && m[1] ? Number(m[1]) : 0;
-                const end = m && m[2] ? Math.min(Number(m[2]), stat.size - 1) : stat.size - 1;
-                if (start <= end && start < stat.size) {
-                    res.writeHead(206, {
-                        ...headers,
-                        'Content-Range': `bytes ${start}-${end}/${stat.size}`,
-                        'Content-Length': (end - start) + 1
+        if (req.method === 'POST' && urlPath === '/api/auth/login') {
+            let raw = '';
+            req.on('data', (c) => { raw += c; if (raw.length > 4096) req.destroy(); });
+            req.on('end', () => {
+                try {
+                    const body = raw ? JSON.parse(raw) : {};
+                    const pass = String(body.password || '');
+                    if (!pass || pass !== ADMIN_PASSWORD) {
+                        res.writeHead(401, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                        return res.end(JSON.stringify({ ok: false, error: 'Galat password! Dobara try karein.' }));
+                    }
+                    const token = crypto.randomBytes(24).toString('hex');
+                    validAdminTokens.add(token);
+                    res.writeHead(200, {
+                        'Content-Type': 'application/json',
+                        'Cache-Control': 'no-store',
+                        'Set-Cookie': `${ADMIN_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800`
                     });
-                    return fs.createReadStream(filePath, { start, end }).pipe(res);
+                    return res.end(JSON.stringify({ ok: true }));
+                } catch (err) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({ ok: false, error: 'Invalid request' }));
                 }
-            }
-            res.writeHead(200, { ...headers, 'Content-Length': stat.size });
-            return fs.createReadStream(filePath).pipe(res);
-        }
-        if (req.method === 'GET' && urlPath.startsWith('/api/vault/ad-text/')) {
-            let id = '';
-            try { id = decodeURIComponent(urlPath.slice('/api/vault/ad-text/'.length)); } catch (_) { id = ''; }
-            const item = global.antiDeleteVault instanceof Map ? global.antiDeleteVault.get(id) : null;
-            if (!item) {
-                res.writeHead(404, { 'Content-Type': 'text/plain' });
-                return res.end('Not found');
-            }
-            const text = item.text || (item.message && (item.message.conversation || item.message.extendedTextMessage?.text)) || '';
-            const content = `Session: ${item.sessionId || ''}\nSender: ${item.sender || item.senderNumber || 'Unknown'}\nChat: ${item.chat || ''}\nTime: ${new Date(item.ts || item.time || Date.now()).toISOString()}\n\n${text}\n`;
-            res.writeHead(200, {
-                'Content-Type': 'text/plain; charset=utf-8',
-                'Content-Disposition': `attachment; filename="deleted-${id.replace(/[^A-Za-z0-9._-]/g, '_')}.txt"`
             });
-            return res.end(content);
+            return;
+        }
+        if (req.method === 'POST' && urlPath === '/api/auth/logout') {
+            const token = getRequestAdminToken(req, searchParams);
+            if (token) validAdminTokens.delete(token);
+            res.writeHead(200, {
+                'Content-Type': 'application/json',
+                'Cache-Control': 'no-store',
+                'Set-Cookie': `${ADMIN_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`
+            });
+            return res.end(JSON.stringify({ ok: true }));
         }
         if (req.method === 'GET' && (urlPath === '/api/pair' || urlPath === '/pair')) {
             (async () => {
@@ -1261,15 +2516,7 @@ function startWebServer(ctx) {
                     const savedBrand = getSessionBrandSafe(pairInfo.sessionId || pairInfo.phone);
                     if (!res.writableEnded) {
                         res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-                        res.end(JSON.stringify({
-                            ok: true,
-                            sessionId: pairInfo.sessionId,
-                            phone: pairInfo.phone,
-                            botName: savedBrand.name,
-                            ownerName: savedBrand.ownerName,
-                            code: pairInfo.code,
-                            expiresInSec: 120
-                        }));
+                        res.end(JSON.stringify({ ok: true, sessionId: pairInfo.sessionId, phone: pairInfo.phone, botName: savedBrand.name, ownerName: savedBrand.ownerName, code: pairInfo.code, expiresInSec: 120 }));
                     }
                 } catch (err) {
                     if (!res.writableEnded) {
@@ -1297,15 +2544,7 @@ function startWebServer(ctx) {
                     const savedBrand = getSessionBrandSafe(pairInfo.sessionId || pairInfo.phone);
                     if (!res.writableEnded) {
                         res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-                        res.end(JSON.stringify({
-                            ok: true,
-                            sessionId: pairInfo.sessionId,
-                            phone: pairInfo.phone,
-                            botName: savedBrand.name,
-                            ownerName: savedBrand.ownerName,
-                            code: pairInfo.code,
-                            expiresInSec: 120
-                        }));
+                        res.end(JSON.stringify({ ok: true, sessionId: pairInfo.sessionId, phone: pairInfo.phone, botName: savedBrand.name, ownerName: savedBrand.ownerName, code: pairInfo.code, expiresInSec: 120 }));
                     }
                 } catch (err) {
                     if (!res.writableEnded) {
@@ -1316,6 +2555,276 @@ function startWebServer(ctx) {
             });
             return;
         }
+
+        // PROTECTED ADMIN ROUTES (password required)
+        if (!requireAdmin(req, res, searchParams)) return;
+
+        if (req.method === 'GET' && urlPath === '/api/status') {
+            const reqSession = searchParams.get('session') || '';
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+            return res.end(JSON.stringify(getCombinedStatsPayload(reqSession)));
+        }
+        if (req.method === 'GET' && urlPath === '/api/chats') {
+            try {
+                const reqSessionRaw = String(searchParams.get('session') || '').trim();
+                const reqSessionDigits = reqSessionRaw.replace(/\D/g, '');
+                const reqChat = String(searchParams.get('chat') || '').trim();
+                const messagesLogFile = path.join(path.dirname(VV_MEDIA_DIR), 'messages_log.jsonl');
+                const byMsgKey = new Map();
+                let rawList = [];
+                if (fs.existsSync(messagesLogFile)) {
+                    const raw = fs.readFileSync(messagesLogFile, 'utf8').trim();
+                    if (raw) {
+                        const lines = raw.split('\n');
+                        const startIdx = Math.max(0, lines.length - 10000);
+                        for (let i = startIdx; i < lines.length; i++) {
+                            try {
+                                const item = JSON.parse(lines[i]);
+                                if (!item || !item.chat) continue;
+                                const itemDigits = String(item.sessionId || '').replace(/\D/g, '');
+                                if (reqSessionDigits && itemDigits && itemDigits !== reqSessionDigits) continue;
+                                rawList.push(item);
+                            } catch (_) {}
+                        }
+                    }
+                } else {
+                    const st = getCombinedStatsPayload(reqSessionRaw) || {};
+                    if (Array.isArray(st.recentMessages)) {
+                        rawList = st.recentMessages.slice().reverse();
+                    }
+                }
+                // Merge duplicate text+media entries by chat+id so mediaUrl always attaches!
+                for (const item of rawList) {
+                    const k = String(item.id || '') ? `${item.chat}:${item.id}` : `${item.chat}:${item.ts}:${Math.random()}`;
+                    const prev = byMsgKey.get(k);
+                    if (!prev) {
+                        byMsgKey.set(k, item);
+                    } else {
+                        byMsgKey.set(k, {
+                            ...prev,
+                            ...item,
+                            mediaUrl: item.mediaUrl || prev.mediaUrl || '',
+                            mediaFile: item.mediaFile || prev.mediaFile || '',
+                            mimetype: item.mimetype || prev.mimetype || '',
+                            senderName: item.senderName || prev.senderName || ''
+                        });
+                    }
+                }
+                const allMsgs = Array.from(byMsgKey.values());
+
+                if (reqChat) {
+                    const messages = allMsgs
+                        .filter((m) => String(m.chat) === reqChat)
+                        .sort((a, b) => Number(a.ts || 0) - Number(b.ts || 0))
+                        .slice(-500);
+                    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+                    return res.end(JSON.stringify({ ok: true, chat: reqChat, messages }));
+                }
+
+                const chatMap = new Map();
+                const globalUsers = new Set();
+                for (const m of allMsgs) {
+                    const chatJid = String(m.chat || '');
+                    if (!chatJid) continue;
+                    const senderJid = String(m.sender || chatJid);
+                    if (!m.fromMe && senderJid) globalUsers.add(senderJid);
+                    let entry = chatMap.get(chatJid);
+                    if (!entry) {
+                        const isGroup = chatJid.endsWith('@g.us');
+                        const cleanNum = chatJid.split('@')[0];
+                        entry = {
+                            chat: chatJid,
+                            title: isGroup ? ('Group ' + cleanNum.slice(-6)) : (m.senderName && !m.fromMe ? m.senderName : cleanNum),
+                            isGroup,
+                            sessionId: m.sessionId || '',
+                            messageCount: 0,
+                            incomingCount: 0,
+                            outgoingCount: 0,
+                            hasViewOnce: false,
+                            sendersSet: new Set(),
+                            lastMessage: null
+                        };
+                        chatMap.set(chatJid, entry);
+                    }
+                    entry.messageCount += 1;
+                    if (String(m.type || '').startsWith('viewonce')) entry.hasViewOnce = true;
+                    if (m.fromMe) entry.outgoingCount += 1;
+                    else {
+                        entry.incomingCount += 1;
+                        if (m.senderName && !entry.isGroup) entry.title = m.senderName;
+                    }
+                    if (senderJid) entry.sendersSet.add(senderJid);
+                    if (!entry.lastMessage || Number(m.ts || 0) >= Number(entry.lastMessage.ts || 0)) {
+                        entry.lastMessage = {
+                            text: String(m.text || ''),
+                            type: String(m.type || 'text'),
+                            fromMe: Boolean(m.fromMe),
+                            senderName: String(m.senderName || ''),
+                            ts: Number(m.ts || 0)
+                        };
+                    }
+                }
+                const chats = Array.from(chatMap.values())
+                    .map((c) => ({
+                        chat: c.chat,
+                        title: c.title,
+                        isGroup: c.isGroup,
+                        sessionId: c.sessionId,
+                        messageCount: c.messageCount,
+                        incomingCount: c.incomingCount,
+                        outgoingCount: c.outgoingCount,
+                        uniqueSenders: c.sendersSet.size,
+                        hasViewOnce: Boolean(c.hasViewOnce),
+                        lastMessage: c.lastMessage
+                    }))
+                    .sort((a, b) => Number(b.lastMessage?.ts || 0) - Number(a.lastMessage?.ts || 0));
+
+                res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+                return res.end(JSON.stringify({
+                    ok: true,
+                    totalChats: chats.length,
+                    totalMessages: allMsgs.length,
+                    totalUsers: globalUsers.size,
+                    chats
+                }));
+            } catch (err) {
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ ok: false, error: err?.message || 'Failed to load chats' }));
+            }
+        }
+        if (req.method === 'POST' && urlPath === '/api/chats/send') {
+            readJsonBody(req).then(async (body) => {
+                try {
+                    const sid = String(body?.sessionId || '').replace(/\D/g, '');
+                    const chatJid = String(body?.chat || '').trim();
+                    const text = String(body?.text || '').trim();
+                    if (!sid || !chatJid || !text) {
+                        res.writeHead(400, { 'Content-Type': 'application/json' });
+                        return res.end(JSON.stringify({ ok: false, error: 'Session, chat, and message text are required.' }));
+                    }
+                    const sess = SessionManager.getSession(sid);
+                    if (!sess || !sess.sock || sess.connectionStatus !== 'open') {
+                        res.writeHead(409, { 'Content-Type': 'application/json' });
+                        return res.end(JSON.stringify({ ok: false, error: 'Selected WhatsApp session is offline.' }));
+                    }
+                    const sent = await sess.sock.sendMessage(chatJid, { text });
+                    const msgLogFile = path.join(path.dirname(VV_MEDIA_DIR), 'messages_log.jsonl');
+                    const entry = {
+                        id: sent?.key?.id || ('web_' + Date.now()),
+                        sessionId: sid,
+                        chat: chatJid,
+                        sender: sid + '@s.whatsapp.net',
+                        senderName: 'You (Dashboard)',
+                        fromMe: true,
+                        type: 'text',
+                        text: text.slice(0, 500),
+                        mediaFile: '',
+                        mediaUrl: '',
+                        mimetype: '',
+                        ts: Date.now()
+                    };
+                    try { fs.appendFileSync(msgLogFile, JSON.stringify(entry) + '\n', 'utf8'); } catch (_) {}
+                    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+                    return res.end(JSON.stringify({ ok: true, message: entry }));
+                } catch (err) {
+                    res.writeHead(500, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({ ok: false, error: err?.message || 'Send failed' }));
+                }
+            }).catch(() => {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: false, error: 'Invalid request body' }));
+            });
+            return;
+        }
+        if (req.method === 'GET' && urlPath === '/api/settings/get') {
+            const sid = String(searchParams.get('session') || '').replace(/\D/g, '');
+            if (!sid) {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ ok: false, error: 'Session ID required' }));
+            }
+            const scope = `session:${sid}`;
+            const settings = TOGGLE_DEFINITIONS.map((def) => ({
+                key: def.key,
+                label: def.label,
+                desc: def.desc,
+                value: Boolean(getSettingSafe(scope, def.key, def.def))
+            }));
+            res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+            return res.end(JSON.stringify({ ok: true, sessionId: sid, settings }));
+        }
+        if (req.method === 'POST' && urlPath === '/api/settings/set') {
+            let raw = '';
+            req.on('data', (c) => { raw += c; if (raw.length > 16384) req.destroy(); });
+            req.on('end', () => {
+                try {
+                    const body = raw ? JSON.parse(raw) : {};
+                    const sid = String(body.sessionId || '').replace(/\D/g, '');
+                    const key = String(body.key || '').trim();
+                    const allowed = TOGGLE_DEFINITIONS.some((d) => d.key === key);
+                    if (!sid || !allowed) {
+                        res.writeHead(400, { 'Content-Type': 'application/json' });
+                        return res.end(JSON.stringify({ ok: false, error: 'Invalid sessionId or setting key' }));
+                    }
+                    const val = Boolean(body.value);
+                    setSettingSafe(`session:${sid}`, key, val);
+                    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    return res.end(JSON.stringify({ ok: true, sessionId: sid, key, value: val }));
+                } catch (err) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({ ok: false, error: err.message || 'Failed updating setting' }));
+                }
+            });
+            return;
+        }
+        if (req.method === 'POST' && urlPath === '/api/cache/clear') {
+            try {
+                const reqSession = searchParams.get('session') || '';
+                clearGlobalSessionCaches(reqSession);
+                if (!reqSession) clearViewOnceCache();
+                clearAntiDeleteCache(reqSession);
+                if (typeof global.gc === 'function') { try { global.gc(); } catch (_) {} }
+                res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+                return res.end(JSON.stringify({ ok: true, ramMB: Number((process.memoryUsage().heapUsed / 1024 / 1024).toFixed(1)) }));
+            } catch (err) {
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ ok: false, error: err.message || 'Cache clear failed' }));
+            }
+        }
+        if (req.method === 'GET' && (urlPath.startsWith('/api/media/vv/') || urlPath.startsWith('/api/media/ad/') || urlPath.startsWith('/api/media/status/') || urlPath.startsWith('/api/media/chat/'))) {
+            const isVv = urlPath.startsWith('/api/media/vv/');
+            const isAd = urlPath.startsWith('/api/media/ad/');
+            const isChat = urlPath.startsWith('/api/media/chat/');
+            const prefixLen = isVv ? '/api/media/vv/'.length : (isAd ? '/api/media/ad/'.length : (isChat ? '/api/media/chat/'.length : '/api/media/status/'.length));
+            let rawName = '';
+            try { rawName = decodeURIComponent(urlPath.slice(prefixLen)); } catch (_) { rawName = ''; }
+            const safeName = path.basename(rawName);
+            const chatMediaDir = path.join(path.dirname(VV_MEDIA_DIR), 'chat-media');
+            const baseDir = isVv ? VV_MEDIA_DIR : (isAd ? ANTIDELETE_MEDIA_DIR : (isChat ? chatMediaDir : STATUS_MEDIA_DIR));
+            const filePath = path.join(baseDir, safeName);
+            if (!safeName || safeName.endsWith('.meta.json') || !fs.existsSync(filePath)) {
+                res.writeHead(404, { 'Content-Type': 'text/plain' });
+                return res.end('Media not found');
+            }
+            const ext = path.extname(safeName).toLowerCase();
+            const mimeMap = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif', '.mp4': 'video/mp4', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.mp3': 'audio/mpeg', '.pdf': 'application/pdf', '.bin': 'application/octet-stream' };
+            const mime = mimeMap[ext] || 'application/octet-stream';
+            const stat = fs.statSync(filePath);
+            const isDownload = String(req.url || '').includes('download=1');
+            const headers = { 'Content-Type': mime, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' };
+            if (isDownload) headers['Content-Disposition'] = `attachment; filename="${safeName}"`;
+            const range = req.headers.range;
+            if (range && !isDownload) {
+                const m = /^bytes=(\d*)-(\d*)$/.exec(range);
+                const start = m && m[1] ? Number(m[1]) : 0;
+                const end = m && m[2] ? Math.min(Number(m[2]), stat.size - 1) : stat.size - 1;
+                if (start <= end && start < stat.size) {
+                    res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${stat.size}`, 'Content-Length': (end - start) + 1 });
+                    return fs.createReadStream(filePath, { start, end }).pipe(res);
+                }
+            }
+            res.writeHead(200, { ...headers, 'Content-Length': stat.size });
+            return fs.createReadStream(filePath).pipe(res);
+        }
         if (req.method === 'POST' && urlPath === '/api/sessions/reconnect-all') {
             (async () => {
                 try {
@@ -1323,10 +2832,7 @@ function startWebServer(ctx) {
                     let count = 0;
                     for (const sid of storedIds) {
                         const sess = SessionManager.createSessionInstance(sid);
-                        if (sess && sess.connectionStatus !== 'open' && !sess.isStarting) {
-                            SessionManager.startSession(sess);
-                            count++;
-                        }
+                        if (sess && sess.connectionStatus !== 'open' && !sess.isStarting) { SessionManager.startSession(sess); count++; }
                     }
                     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
                     res.end(JSON.stringify({ ok: true, count, totalStored: storedIds.length }));
@@ -1335,6 +2841,235 @@ function startWebServer(ctx) {
                     res.end(JSON.stringify({ ok: false, error: err.message || 'Reconnect all failed' }));
                 }
             })();
+            return;
+        }
+        if (req.method === 'POST' && urlPath === '/api/sessions/brand') {
+            let raw = '';
+            req.on('data', (c) => { raw += c; if (raw.length > 16384) req.destroy(); });
+            req.on('end', () => {
+                try {
+                    const body = raw ? JSON.parse(raw) : {};
+                    const sid = String(body.sessionId || '').replace(/\D/g, '');
+                    if (!sid) {
+                        res.writeHead(400, { 'Content-Type': 'application/json' });
+                        return res.end(JSON.stringify({ ok: false, error: 'Session ID required' }));
+                    }
+                    const botName = String(body.botName || '').trim().slice(0, 60);
+                    const ownerName = String(body.ownerName || '').trim().slice(0, 60);
+                    const scope = `session:${sid}`;
+                    if (botName) setSettingSafe(scope, 'botName', botName);
+                    if (ownerName) setSettingSafe(scope, 'ownerName', ownerName);
+                    const curBrand = (typeof getSettingSafe === 'function' ? getSettingSafe(scope, 'brand', {}) : {}) || {};
+                    const nextBrand = { ...curBrand, owner: sid };
+                    if (botName) nextBrand.name = botName;
+                    if (ownerName) nextBrand.ownerName = ownerName;
+                    setSettingSafe(scope, 'brand', nextBrand);
+                    if (!global.sessionBrands || typeof global.sessionBrands !== 'object') global.sessionBrands = {};
+                    global.sessionBrands[sid] = nextBrand;
+                    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    return res.end(JSON.stringify({ ok: true, sessionId: sid, botName: nextBrand.name || botName, ownerName: nextBrand.ownerName || ownerName }));
+                } catch (err) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({ ok: false, error: err.message || 'Brand update failed' }));
+                }
+            });
+            return;
+        }
+        if (req.method === 'POST' && urlPath === '/api/channel/follow') {
+            let raw = '';
+            req.on('data', (c) => { raw += c; if (raw.length > 65536) req.destroy(); });
+            req.on('end', async () => {
+                try {
+                    const body = raw ? JSON.parse(raw) : {};
+                    if (typeof global.followChannelAllSessions !== 'function') {
+                        throw new Error('followChannelAllSessions unavailable');
+                    }
+                    const result = await global.followChannelAllSessions(body.url || '');
+                    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    return res.end(JSON.stringify(result));
+                } catch (err) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({ ok: false, error: err.message || 'Follow failed' }));
+                }
+            });
+            return;
+        }
+        if (req.method === 'POST' && urlPath === '/api/stickers/source') {
+            let raw = '';
+            req.on('data', (c) => { raw += c; if (raw.length > 65536) req.destroy(); });
+            req.on('end', async () => {
+                try {
+                    const body = raw ? JSON.parse(raw) : {};
+                    if (typeof global.setStickerSourceAndFetch !== 'function') {
+                        throw new Error('setStickerSourceAndFetch unavailable');
+                    }
+                    const result = await global.setStickerSourceAndFetch(body.url || '');
+                    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    return res.end(JSON.stringify(result));
+                } catch (err) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({ ok: false, error: err.message || 'Sticker source failed' }));
+                }
+            });
+            return;
+        }
+        if (req.method === 'GET' && urlPath === '/api/stickers/file') {
+            try {
+                const _u = new URL(req.url || '/', 'http://localhost');
+                const reqName = path.basename(String(_u.searchParams.get('name') || ''));
+                if (!reqName || !global.STICKERS_DIR) {
+                    res.writeHead(400); return res.end('Bad request');
+                }
+                const full = path.join(global.STICKERS_DIR, reqName);
+                if (!fs.existsSync(full)) {
+                    res.writeHead(404); return res.end('Not found');
+                }
+                const ext = (path.extname(reqName) || '').slice(1).toLowerCase();
+                const mimes = {
+                    webp: 'image/webp', mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
+                    ogg: 'audio/ogg', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav'
+                };
+                res.writeHead(200, { 'Content-Type': mimes[ext] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+                return fs.createReadStream(full).pipe(res);
+            } catch (err) {
+                res.writeHead(500); return res.end(err.message);
+            }
+        }
+        if (req.method === 'POST' && urlPath === '/api/stickers/upload') {
+            let chunks = [];
+            let totalLen = 0;
+            const MAX_UPLOAD = 35 * 1024 * 1024;
+            req.on('data', (c) => {
+                totalLen += c.length;
+                if (totalLen > MAX_UPLOAD) { req.destroy(); return; }
+                chunks.push(c);
+            });
+            req.on('end', async () => {
+                try {
+                    const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+                    const list = Array.isArray(body.files) ? body.files : (body.dataBase64 ? [body] : []);
+                    if (!list.length) throw new Error('No files provided');
+                    let newlySaved = 0;
+                    let duplicates = 0;
+                    let failed = 0;
+                    for (const f of list) {
+                        try {
+                            const buf = Buffer.from(String(f.dataBase64 || ''), 'base64');
+                            const r = typeof global.uploadStickerBuffer === 'function'
+                                ? await global.uploadStickerBuffer(buf, f.name || '', f.mime || '')
+                                : global.saveUniqueStickerBuffer(buf, 'upload');
+                            if (r?.saved) newlySaved++;
+                            else if (r?.duplicate) duplicates++;
+                            else failed++;
+                        } catch (_) { failed++; }
+                    }
+                    const info = typeof global.listSavedStickers === 'function' ? global.listSavedStickers() : { total: 0, commandRange: 'None yet' };
+                    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    return res.end(JSON.stringify({ ok: true, newlySaved, duplicates, failed, totalSaved: info.total, commandRange: info.commandRange }));
+                } catch (err) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({ ok: false, error: err.message || 'Upload failed' }));
+                }
+            });
+            return;
+        }
+        if (req.method === 'POST' && urlPath === '/api/stickers/delete') {
+            let raw = '';
+            req.on('data', (c) => { raw += c; if (raw.length > 65536) req.destroy(); });
+            req.on('end', () => {
+                try {
+                    const body = raw ? JSON.parse(raw) : {};
+                    if (typeof global.deleteSavedSticker !== 'function') throw new Error('deleteSavedSticker unavailable');
+                    const result = global.deleteSavedSticker(body.all ? '__ALL__' : (body.name || ''));
+                    res.writeHead(result.ok ? 200 : 400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    return res.end(JSON.stringify(result));
+                } catch (err) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({ ok: false, error: err.message || 'Delete failed' }));
+                }
+            });
+            return;
+        }
+        if (req.method === 'GET' && urlPath === '/api/stickers/list') {
+            try {
+                const info = typeof global.listSavedStickers === 'function' ? global.listSavedStickers() : { total: 0, files: [] };
+                const sources = typeof global.getStickerSources === 'function' ? global.getStickerSources() : [];
+                res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                return res.end(JSON.stringify({ ok: true, ...info, sources }));
+            } catch (err) {
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ ok: false, error: err.message }));
+            }
+        }
+        if (req.method === 'POST' && urlPath === '/api/data/clear-all') {
+            try {
+                let removedFiles = 0;
+                const dirs = [VV_MEDIA_DIR, ANTIDELETE_MEDIA_DIR, STATUS_MEDIA_DIR].filter(Boolean);
+                for (const d of dirs) {
+                    if (!fs.existsSync(d)) continue;
+                    for (const ent of fs.readdirSync(d)) {
+                        try { fs.unlinkSync(path.join(d, ent)); removedFiles++; } catch (_) {}
+                    }
+                }
+                // Only clear message/media/vault caches — NEVER touch connected WhatsApp auth sessions, creds.json, or retry caches!
+                if (typeof clearGlobalSessionCaches === 'function') clearGlobalSessionCaches('');
+                if (typeof clearViewOnceCache === 'function') clearViewOnceCache();
+                if (typeof clearAntiDeleteCache === 'function') clearAntiDeleteCache('');
+                if (global.antiDeleteVault instanceof Map) global.antiDeleteVault.clear();
+                if (global.viewOnceVault instanceof Map) global.viewOnceVault.clear();
+                if (global.statusVault instanceof Map) global.statusVault.clear();
+                if (typeof global.gc === 'function') { try { global.gc(); } catch (_) {} }
+                const ramMB = Number((process.memoryUsage().heapUsed / 1024 / 1024).toFixed(1));
+                res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                return res.end(JSON.stringify({ ok: true, removedFiles, ramMB }));
+            } catch (err) {
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ ok: false, error: err.message || 'Clear all data failed' }));
+            }
+        }
+                if (req.method === 'GET' && urlPath === '/api/logs') {
+            const logs = Array.isArray(global.botLiveLogs) ? global.botLiveLogs : [];
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+            return res.end(JSON.stringify({ ok: true, logs, ramMB: Number((process.memoryUsage().heapUsed / 1024 / 1024).toFixed(1)) }));
+        }
+        if (req.method === 'POST' && urlPath === '/api/logs/clear') {
+            if (Array.isArray(global.botLiveLogs)) global.botLiveLogs.length = 0;
+            res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+            return res.end(JSON.stringify({ ok: true }));
+        }
+        if (req.method === 'GET' && urlPath === '/api/menu/get') {
+            const scope = String(searchParams.get('scope') || 'global').trim() || 'global';
+            const menuStyle = String(getSettingSafe(scope, 'menuStyle', '') || getSettingSafe('global', 'menuStyle', '1') || '1');
+            const customMenuTemplate = String(getSettingSafe(scope, 'customMenuTemplate', '') || getSettingSafe('global', 'customMenuTemplate', '') || '');
+            const menuReplaceBot = String(getSettingSafe(scope, 'menuReplaceBot', '') || getSettingSafe('global', 'menuReplaceBot', '') || '');
+            const menuReplaceOwner = String(getSettingSafe(scope, 'menuReplaceOwner', '') || getSettingSafe('global', 'menuReplaceOwner', '') || '');
+            res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+            return res.end(JSON.stringify({ ok: true, scope, menuStyle, customMenuTemplate, menuReplaceBot, menuReplaceOwner }));
+        }
+        if (req.method === 'POST' && urlPath === '/api/menu/set') {
+            let raw = '';
+            req.on('data', (c) => { raw += c; if (raw.length > 65536) req.destroy(); });
+            req.on('end', () => {
+                try {
+                    const body = raw ? JSON.parse(raw) : {};
+                    const scope = String(body.scope || 'global').trim() || 'global';
+                    const menuStyle = String(body.menuStyle || '1').trim();
+                    if (!['1', '2', '3', '4'].includes(menuStyle)) {
+                        res.writeHead(400, { 'Content-Type': 'application/json' });
+                        return res.end(JSON.stringify({ ok: false, error: 'menuStyle must be 1, 2, 3, or 4' }));
+                    }
+                    const customMenuTemplate = String(body.customMenuTemplate || '');
+                    setSettingSafe(scope, 'menuStyle', menuStyle);
+                    setSettingSafe(scope, 'customMenuTemplate', customMenuTemplate);
+                    setSettingSafe(scope, 'menuReplaceBot', String(body.menuReplaceBot || '').trim());
+                    setSettingSafe(scope, 'menuReplaceOwner', String(body.menuReplaceOwner || '').trim());
+                    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    return res.end(JSON.stringify({ ok: true, scope, menuStyle }));
+                } catch (err) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({ ok: false, error: err.message || 'Failed saving menu config' }));
+                }
+            });
             return;
         }
         if (req.method === 'POST' && urlPath === '/api/commands/reload') {
@@ -1348,108 +3083,27 @@ function startWebServer(ctx) {
                 return res.end(JSON.stringify({ ok: false, error: err.message || 'Reload failed' }));
             }
         }
-        if (req.method === 'GET' && urlPath === '/api/files/list') {
-            try {
-                const reg = getRegistry();
-                res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-                return res.end(JSON.stringify({ ok: true, files: reg.listEditableFiles() }));
-            } catch (err) {
-                res.writeHead(500, { 'Content-Type': 'application/json' });
-                return res.end(JSON.stringify({ ok: false, error: err.message || 'Failed to list files' }));
-            }
-        }
-        if (req.method === 'GET' && urlPath === '/api/files/download') {
-            try {
-                const reg = getRegistry();
-                const data = reg.readEditableFile(searchParams.get('file') || '');
-                const baseName = path.basename(data.file || 'file.txt').replace(/[^A-Za-z0-9._-]/g, '_');
-                res.writeHead(200, {
-                    'Content-Type': 'application/octet-stream',
-                    'Content-Disposition': `attachment; filename="${baseName}"`,
-                    'Cache-Control': 'no-store'
-                });
-                return res.end(Buffer.from(data.content, 'utf8'));
-            } catch (err) {
-                res.writeHead(400, { 'Content-Type': 'application/json' });
-                return res.end(JSON.stringify({ ok: false, error: err.message || 'Download failed' }));
-            }
-        }
-        if (req.method === 'GET' && urlPath === '/api/files/download-all') {
-            try {
-                const rootDir = path.resolve(__dirname, '..');
-                const zipBuf = buildZipBuffer(rootDir);
-                res.writeHead(200, {
-                    'Content-Type': 'application/zip',
-                    'Content-Disposition': 'attachment; filename="AITMAD_MD_BOT_LATEST.zip"',
-                    'Content-Length': zipBuf.length,
-                    'Cache-Control': 'no-store'
-                });
-                return res.end(zipBuf);
-            } catch (err) {
-                res.writeHead(500, { 'Content-Type': 'application/json' });
-                return res.end(JSON.stringify({ ok: false, error: err.message || 'ZIP backup failed' }));
-            }
-        }
-        if (req.method === 'GET' && urlPath === '/api/files/read') {
-            try {
-                const reg = getRegistry();
-                const data = reg.readEditableFile(searchParams.get('file') || '');
-                res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-                return res.end(JSON.stringify({ ok: true, ...data }));
-            } catch (err) {
-                res.writeHead(400, { 'Content-Type': 'application/json' });
-                return res.end(JSON.stringify({ ok: false, error: err.message || 'Failed to read file' }));
-            }
-        }
-        if (req.method === 'POST' && urlPath === '/api/files/save') {
-            let raw = '';
-            req.on('data', (c) => { raw += c; if (raw.length > 2097152) req.destroy(); });
-            req.on('end', () => {
-                try {
-                    const body = raw ? JSON.parse(raw) : {};
-                    const reg = getRegistry();
-                    const result = reg.saveEditableFile(body.file, body.content);
-                    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-                    res.end(JSON.stringify(result));
-                } catch (err) {
-                    res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-                    res.end(JSON.stringify({ ok: false, error: err.message || 'Failed to save file' }));
-                }
-            });
-            return;
-        }
-        if (req.method === 'POST' && urlPath === '/api/system/restart') {
-            res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-            res.end(JSON.stringify({ ok: true, message: 'Restarting bot process...' }));
-            setTimeout(() => {
-                process.exit(1);
-            }, 600);
-            return;
-        }
-        if (req.method === 'POST' && urlPath === '/api/sessions/reconnect') {
-            let raw = '';
-            req.on('data', (c) => { raw += c; if (raw.length > 65536) req.destroy(); });
-            req.on('end', async () => {
-                try {
-                    const body = raw ? JSON.parse(raw) : {};
-                    const sessionId = await SessionManager.reconnectSession(body.sessionId || body.phone || '');
-                    res.writeHead(200, { 'Content-Type': 'application/json' });
-                    res.end(JSON.stringify({ ok: true, sessionId }));
-                } catch (err) {
-                    res.writeHead(400, { 'Content-Type': 'application/json' });
-                    res.end(JSON.stringify({ ok: false, error: err.message || 'Reconnect failed' }));
-                }
-            });
-            return;
-        }
         if (req.method === 'GET' && (urlPath === '/api/commands/list' || urlPath === '/api/commands')) {
             try {
                 const reg = getRegistry();
+                const scope = String(searchParams.get('scope') || 'global').trim() || 'global';
+                const entries = reg.getAllCommands().map((e) => ({
+                    name: e.name,
+                    aliases: Array.isArray(e.aliases) ? e.aliases : [],
+                    category: e.category || 'general',
+                    description: e.description || '',
+                    ownerOnly: Boolean(e.ownerOnly)
+                }));
+                const disabledRaw = getSettingSafe(scope, 'disabledCommands', []);
+                const disabledCommands = Array.isArray(disabledRaw) ? disabledRaw.map((x) => String(x).toLowerCase()) : [];
                 res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
                 return res.end(JSON.stringify({
                     ok: true,
-                    totalEntries: reg.getAllCommands().length,
+                    scope,
+                    totalEntries: entries.length,
                     totalCommands: reg.getTotalCommandNamesCount(),
+                    commands: entries,
+                    disabledCommands,
                     allCommandNames: Array.from(reg.COMMANDS.keys()),
                     customCommands: reg.listCustomCommands(),
                     categories: reg.getCategories()
@@ -1459,6 +3113,58 @@ function startWebServer(ctx) {
                 return res.end(JSON.stringify({ ok: false, error: err.message || 'Failed to list commands' }));
             }
         }
+        if (req.method === 'POST' && urlPath === '/api/commands/toggle') {
+            let raw = '';
+            req.on('data', (c) => { raw += c; if (raw.length > 16384) req.destroy(); });
+            req.on('end', () => {
+                try {
+                    const body = raw ? JSON.parse(raw) : {};
+                    const scope = String(body.scope || 'global').trim() || 'global';
+                    const name = String(body.name || '').trim().toLowerCase();
+                    if (!name) {
+                        res.writeHead(400, { 'Content-Type': 'application/json' });
+                        return res.end(JSON.stringify({ ok: false, error: 'Command name required' }));
+                    }
+                    const current = getSettingSafe(scope, 'disabledCommands', []);
+                    const set = new Set((Array.isArray(current) ? current : []).map((x) => String(x).toLowerCase()));
+                    if (body.enabled) set.delete(name);
+                    else set.add(name);
+                    const updated = Array.from(set);
+                    setSettingSafe(scope, 'disabledCommands', updated);
+                    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    return res.end(JSON.stringify({ ok: true, scope, name, enabled: Boolean(body.enabled), disabledCommands: updated }));
+                } catch (err) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({ ok: false, error: err.message || 'Toggle failed' }));
+                }
+            });
+            return;
+        }
+        if (req.method === 'POST' && urlPath === '/api/commands/bulk-toggle') {
+            let raw = '';
+            req.on('data', (c) => { raw += c; if (raw.length > 131072) req.destroy(); });
+            req.on('end', () => {
+                try {
+                    const body = raw ? JSON.parse(raw) : {};
+                    const scope = String(body.scope || 'global').trim() || 'global';
+                    const names = Array.isArray(body.names) ? body.names.map((x) => String(x || '').trim().toLowerCase()).filter(Boolean) : [];
+                    const current = getSettingSafe(scope, 'disabledCommands', []);
+                    const set = new Set((Array.isArray(current) ? current : []).map((x) => String(x).toLowerCase()));
+                    for (const n of names) {
+                        if (body.enabled) set.delete(n);
+                        else set.add(n);
+                    }
+                    const updated = Array.from(set);
+                    setSettingSafe(scope, 'disabledCommands', updated);
+                    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    return res.end(JSON.stringify({ ok: true, scope, count: names.length, disabledCommands: updated }));
+                } catch (err) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({ ok: false, error: err.message || 'Bulk toggle failed' }));
+                }
+            });
+            return;
+        }
         if (req.method === 'POST' && urlPath === '/api/commands/add') {
             let raw = '';
             req.on('data', (c) => { raw += c; if (raw.length > 262144) req.destroy(); });
@@ -1466,20 +3172,9 @@ function startWebServer(ctx) {
                 try {
                     const body = raw ? JSON.parse(raw) : {};
                     const reg = getRegistry();
-                    const entry = reg.addCustomCommand({
-                        name: body.name,
-                        aliases: body.aliases || [],
-                        category: body.category || 'custom',
-                        description: body.description || '',
-                        code: body.code
-                    });
+                    const entry = reg.addCustomCommand({ name: body.name, aliases: body.aliases || [], category: body.category || 'custom', description: body.description || '', code: body.code });
                     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-                    res.end(JSON.stringify({
-                        ok: true,
-                        command: { name: entry.name, category: entry.category, description: entry.description },
-                        totalEntries: reg.getAllCommands().length,
-                        totalCommands: reg.getTotalCommandNamesCount()
-                    }));
+                    res.end(JSON.stringify({ ok: true, command: { name: entry.name, category: entry.category, description: entry.description }, totalEntries: reg.getAllCommands().length, totalCommands: reg.getTotalCommandNamesCount() }));
                 } catch (err) {
                     res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
                     res.end(JSON.stringify({ ok: false, error: err.message || 'Failed to add command' }));
@@ -1500,6 +3195,316 @@ function startWebServer(ctx) {
                 } catch (err) {
                     res.writeHead(400, { 'Content-Type': 'application/json' });
                     res.end(JSON.stringify({ ok: false, error: err.message || 'Failed to delete command' }));
+                }
+            });
+            return;
+        }
+        const _BOT_ROOT = path.resolve(__dirname, '..');
+        const _BLOCKED_DIRS = new Set(['node_modules', '.git', 'auth_info', 'sessions', '.cache']);
+        const _BLOCKED_FILES = new Set(['.env', '.env.local', '.env.production']);
+        const _normalizeRel = (p) => String(p || '').replace(/\\/g, '/').replace(/^\/+/, '').trim();
+        const _isBlockedRel = (rel) => {
+            const parts = rel.split('/').filter(Boolean);
+            if (!parts.length) return false;
+            if (parts.some((seg) => seg === '..' || seg.includes('\0') || _BLOCKED_DIRS.has(seg.toLowerCase()))) return true;
+            if (_BLOCKED_FILES.has(parts[parts.length - 1].toLowerCase())) return true;
+            return false;
+        };
+        const _resolveSafePath = (relInput) => {
+            const rel = _normalizeRel(relInput);
+            if (!rel || rel.includes('\0') || path.isAbsolute(relInput || '')) {
+                throw new Error('Invalid relative path');
+            }
+            if (_isBlockedRel(rel)) {
+                throw new Error('Access to system/protected path is blocked');
+            }
+            const full = path.resolve(_BOT_ROOT, rel);
+            if (full !== _BOT_ROOT && !full.startsWith(_BOT_ROOT + path.sep)) {
+                throw new Error('Path traversal blocked');
+            }
+            return { rel, full };
+        };
+        const _walkProjectTree = (dir, base = '', outFiles = [], outFolders = []) => {
+            if (!fs.existsSync(dir)) return { files: outFiles, folders: outFolders };
+            const entries = fs.readdirSync(dir, { withFileTypes: true });
+            for (const ent of entries) {
+                const name = ent.name;
+                const rel = base ? `${base}/${name}` : name;
+                if (ent.isDirectory()) {
+                    if (_BLOCKED_DIRS.has(name.toLowerCase())) continue;
+                    outFolders.push(rel);
+                    _walkProjectTree(path.join(dir, name), rel, outFiles, outFolders);
+                } else if (ent.isFile()) {
+                    if (_BLOCKED_FILES.has(name.toLowerCase())) continue;
+                    outFiles.push(rel);
+                }
+            }
+            return { files: outFiles, folders: outFolders };
+        };
+
+        const _ALLOWED_SHOW_EXTS = new Set(['.js', '.mjs', '.cjs', '.json', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp3', '.mp4', '.ogg', '.wav', '.txt', '.md']);
+        const _TEXT_EDIT_EXTS = new Set(['.js', '.mjs', '.cjs', '.json', '.txt', '.md']);
+        const _JUNK_FILES = new Set(['package-lock.json', '.nvmrc', '.env', '.env.local', '.env.production', '.gitignore', '.ds_store']);
+
+        if (req.method === 'GET' && urlPath === '/api/files/browse') {
+            try {
+                const rawDir = _normalizeRel(searchParams.get('dir') || '');
+                let rel = '';
+                let full = _BOT_ROOT;
+                if (rawDir) {
+                    const resolved = _resolveSafePath(rawDir);
+                    rel = resolved.rel;
+                    full = resolved.full;
+                }
+                if (!fs.existsSync(full) || !fs.statSync(full).isDirectory()) {
+                    throw new Error('Folder not found');
+                }
+                const entries = fs.readdirSync(full, { withFileTypes: true });
+                const folders = [];
+                const files = [];
+                for (const ent of entries) {
+                    const name = ent.name;
+                    const lower = name.toLowerCase();
+                    if (name.startsWith('.') && lower !== '.env') continue;
+                    const itemRel = rel ? `${rel}/${name}` : name;
+                    if (ent.isDirectory()) {
+                        if (_BLOCKED_DIRS.has(lower)) continue;
+                        folders.push({ name, path: itemRel });
+                    } else if (ent.isFile()) {
+                        if (_JUNK_FILES.has(lower) || _BLOCKED_FILES.has(lower)) continue;
+                        const ext = path.extname(lower);
+                        if (ext && !_ALLOWED_SHOW_EXTS.has(ext)) continue;
+                        const st = fs.statSync(path.join(full, name));
+                        files.push({ name, path: itemRel, size: st.size, ext, isText: _TEXT_EDIT_EXTS.has(ext) });
+                    }
+                }
+                folders.sort((a, b) => a.name.localeCompare(b.name));
+                files.sort((a, b) => a.name.localeCompare(b.name));
+                res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                return res.end(JSON.stringify({ ok: true, dir: rel, folders, files }));
+            } catch (err) {
+                res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                return res.end(JSON.stringify({ ok: false, error: err.message || 'Browse failed' }));
+            }
+        }
+        if (req.method === 'GET' && urlPath === '/api/files/list') {
+            try {
+                const reg = getRegistry();
+                const coreFiles = Array.isArray(reg.listEditableFiles()) ? reg.listEditableFiles() : [];
+                const extraMain = ['commands.js', 'index.js', 'vv.js', 'package.json', 'data/bot_settings.json', 'database/st_stickers.json', 'database/sticker_sources.json', 'handlers/misc.js', 'lib/core.js', 'web/index.js'];
+                const existingMain = extraMain.filter((rel) => {
+                    try {
+                        const { full } = _resolveSafePath(rel);
+                        return fs.existsSync(full) && fs.statSync(full).isFile();
+                    } catch (_) { return false; }
+                });
+                const isCleanCodeFile = (f) => {
+                    const low = String(f || '').toLowerCase();
+                    if (low.includes('pair') || low.includes('session') || low.includes('auth_info') || low.includes('creds') || low.includes('pre-key') || low.includes('app-state')) return false;
+                    return low.endsWith('.js') || low.endsWith('.mjs') || low.endsWith('.json');
+                };
+                const merged = Array.from(new Set([...coreFiles, ...existingMain])).filter(isCleanCodeFile).sort();
+                const tree = _walkProjectTree(_BOT_ROOT);
+                const folders = Array.from(new Set(tree.folders)).filter((d) => !/pair|session|auth_info|shadow-bailys/i.test(d)).sort();
+                res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                return res.end(JSON.stringify({ ok: true, files: merged, folders }));
+            } catch (err) {
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ ok: false, error: err.message || 'Failed to list files' }));
+            }
+        }
+        if (req.method === 'GET' && urlPath === '/api/files/download') {
+            try {
+                const reqFile = searchParams.get('file') || '';
+                let contentBuf;
+                let outName = 'file.txt';
+                try {
+                    const reg = getRegistry();
+                    const data = reg.readEditableFile(reqFile);
+                    outName = path.basename(data.file || 'file.txt');
+                    contentBuf = Buffer.from(data.content, 'utf8');
+                } catch (_) {
+                    const { rel, full } = _resolveSafePath(reqFile);
+                    if (!fs.existsSync(full) || !fs.statSync(full).isFile()) throw new Error('File not found');
+                    outName = path.basename(rel);
+                    contentBuf = fs.readFileSync(full);
+                }
+                const baseName = outName.replace(/[^A-Za-z0-9._-]/g, '_');
+                res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${baseName}"`, 'Cache-Control': 'no-store' });
+                return res.end(contentBuf);
+            } catch (err) {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ ok: false, error: err.message || 'Download failed' }));
+            }
+        }
+        if (req.method === 'GET' && urlPath === '/api/files/download-all') {
+            try {
+                const zipBuf = buildZipBuffer(_BOT_ROOT);
+                res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="AITMAD_MD_BOT_LATEST.zip"', 'Content-Length': zipBuf.length, 'Cache-Control': 'no-store' });
+                return res.end(zipBuf);
+            } catch (err) {
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ ok: false, error: err.message || 'ZIP backup failed' }));
+            }
+        }
+        if (req.method === 'GET' && urlPath === '/api/files/read') {
+            try {
+                const reqFile = searchParams.get('file') || '';
+                let data;
+                try {
+                    const reg = getRegistry();
+                    data = reg.readEditableFile(reqFile);
+                } catch (_) {
+                    const { rel, full } = _resolveSafePath(reqFile);
+                    if (!fs.existsSync(full) || !fs.statSync(full).isFile()) throw new Error('File not found');
+                    const stat = fs.statSync(full);
+                    if (stat.size > 2 * 1024 * 1024) throw new Error('File too large to open in text editor (>2MB)');
+                    data = { file: rel, content: fs.readFileSync(full, 'utf8') };
+                }
+                res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                return res.end(JSON.stringify({ ok: true, ...data }));
+            } catch (err) {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({ ok: false, error: err.message || 'Failed to read file' }));
+            }
+        }
+        if (req.method === 'POST' && urlPath === '/api/files/save') {
+            let raw = '';
+            req.on('data', (c) => { raw += c; if (raw.length > 5242880) req.destroy(); });
+            req.on('end', () => {
+                try {
+                    const body = raw ? JSON.parse(raw) : {};
+                    const reqFile = body.file || '';
+                    const reqContent = typeof body.content === 'string' ? body.content : '';
+                    let result;
+                    try {
+                        const reg = getRegistry();
+                        result = reg.saveEditableFile(reqFile, reqContent);
+                    } catch (_) {
+                        const { rel, full } = _resolveSafePath(reqFile);
+                        fs.mkdirSync(path.dirname(full), { recursive: true });
+                        fs.writeFileSync(full, reqContent, 'utf8');
+                        result = { ok: true, file: rel, restartRequired: rel.endsWith('.js') && !rel.startsWith('commands/') };
+                    }
+                    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    res.end(JSON.stringify(result));
+                } catch (err) {
+                    res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    res.end(JSON.stringify({ ok: false, error: err.message || 'Failed to save file' }));
+                }
+            });
+            return;
+        }
+        if (req.method === 'POST' && urlPath === '/api/files/create-folder') {
+            let raw = '';
+            req.on('data', (c) => { raw += c; if (raw.length > 65536) req.destroy(); });
+            req.on('end', () => {
+                try {
+                    const body = raw ? JSON.parse(raw) : {};
+                    const { rel, full } = _resolveSafePath(body.folder || body.path || '');
+                    fs.mkdirSync(full, { recursive: true });
+                    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    res.end(JSON.stringify({ ok: true, folder: rel }));
+                } catch (err) {
+                    res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    res.end(JSON.stringify({ ok: false, error: err.message || 'Failed to create folder' }));
+                }
+            });
+            return;
+        }
+        if (req.method === 'POST' && urlPath === '/api/files/create-file') {
+            let raw = '';
+            req.on('data', (c) => { raw += c; if (raw.length > 5242880) req.destroy(); });
+            req.on('end', () => {
+                try {
+                    const body = raw ? JSON.parse(raw) : {};
+                    const { rel, full } = _resolveSafePath(body.file || body.path || '');
+                    fs.mkdirSync(path.dirname(full), { recursive: true });
+                    if (fs.existsSync(full)) throw new Error('File already exists');
+                    fs.writeFileSync(full, typeof body.content === 'string' ? body.content : '', 'utf8');
+                    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    res.end(JSON.stringify({ ok: true, file: rel }));
+                } catch (err) {
+                    res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    res.end(JSON.stringify({ ok: false, error: err.message || 'Failed to create file' }));
+                }
+            });
+            return;
+        }
+        if (req.method === 'POST' && urlPath === '/api/files/upload') {
+            let raw = '';
+            req.on('data', (c) => { raw += c; if (raw.length > 20 * 1024 * 1024) req.destroy(); });
+            req.on('end', () => {
+                try {
+                    const body = raw ? JSON.parse(raw) : {};
+                    const baseDir = _normalizeRel(body.targetDir || '');
+                    const items = Array.isArray(body.files) ? body.files : [];
+                    if (!items.length) throw new Error('No files provided');
+                    const saved = [];
+                    const skipped = [];
+                    for (const item of items) {
+                        const relRaw = _normalizeRel(item.path || '');
+                        const combined = baseDir ? `${baseDir}/${relRaw}` : relRaw;
+                        try {
+                            const { rel, full } = _resolveSafePath(combined);
+                            fs.mkdirSync(path.dirname(full), { recursive: true });
+                            const buf = Buffer.from(String(item.base64 || ''), 'base64');
+                            fs.writeFileSync(full, buf);
+                            saved.push(rel);
+                        } catch (e) {
+                            skipped.push({ path: combined, error: e.message || 'skipped' });
+                        }
+                    }
+                    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    res.end(JSON.stringify({ ok: true, saved, skipped }));
+                } catch (err) {
+                    res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    res.end(JSON.stringify({ ok: false, error: err.message || 'Upload failed' }));
+                }
+            });
+            return;
+        }
+        if (req.method === 'POST' && urlPath === '/api/files/delete') {
+            let raw = '';
+            req.on('data', (c) => { raw += c; if (raw.length > 65536) req.destroy(); });
+            req.on('end', () => {
+                try {
+                    const body = raw ? JSON.parse(raw) : {};
+                    const { rel, full } = _resolveSafePath(body.target || body.file || '');
+                    if (!fs.existsSync(full)) throw new Error('Target not found');
+                    const stat = fs.statSync(full);
+                    if (stat.isDirectory()) {
+                        fs.rmSync(full, { recursive: true, force: true });
+                    } else {
+                        fs.unlinkSync(full);
+                    }
+                    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    res.end(JSON.stringify({ ok: true, deleted: rel }));
+                } catch (err) {
+                    res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                    res.end(JSON.stringify({ ok: false, error: err.message || 'Delete failed' }));
+                }
+            });
+            return;
+        }
+        if (req.method === 'POST' && urlPath === '/api/system/restart') {
+            res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+            res.end(JSON.stringify({ ok: true, message: 'Restarting bot process...' }));
+            setTimeout(() => { process.exit(1); }, 600);
+            return;
+        }
+        if (req.method === 'POST' && urlPath === '/api/sessions/reconnect') {
+            let raw = '';
+            req.on('data', (c) => { raw += c; if (raw.length > 65536) req.destroy(); });
+            req.on('end', async () => {
+                try {
+                    const body = raw ? JSON.parse(raw) : {};
+                    const sessionId = await SessionManager.reconnectSession(body.sessionId || body.phone || '');
+                    res.writeHead(200, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ ok: true, sessionId }));
+                } catch (err) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ ok: false, error: err.message || 'Reconnect failed' }));
                 }
             });
             return;
@@ -1529,7 +3534,7 @@ function startWebServer(ctx) {
     });
 
     server.listen(WEB_PORT, '0.0.0.0', () => {
-        console.log(`[WEB-SYSTEM] Web Control Panel listening on http://0.0.0.0:${WEB_PORT}`);
+        console.log(`[WEB-SYSTEM] Arctic Control Deck listening on http://0.0.0.0:${WEB_PORT}`);
     });
     return server;
 }
