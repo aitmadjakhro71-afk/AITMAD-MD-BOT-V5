@@ -17,20 +17,22 @@ const { handleMediaDownload } = require('./download')
 async function handleGenericDownload(ctx, platform) {
   const query = String(ctx.text || '').trim()
   if (!query) return ctx.reply(`Usage: ${ctx.prefix}${ctx.cmdName} <url_or_query>`)
+  const audioOnly = /mp3|audio|^sp$/i.test(ctx.cmdName)
   try {
-    if (/^https?:\/\//i.test(query)) {
-      const api = `https://api.ryzendesu.vip/api/downloader/all?url=${encodeURIComponent(query)}`
-      const res = await fetchJson(api).catch(() => null)
-      const mediaUrl = res?.url || res?.data?.url || res?.result?.url || res?.video || res?.audio
+    // Direct TikTok handler via TikWM
+    if (/tiktok\.com/i.test(query)) {
+      const tk = await fetchJson(`https://www.tikwm.com/api/?url=${encodeURIComponent(query)}`, { timeout: 15000 }).catch(() => null)
+      const mediaUrl = audioOnly ? (tk?.data?.music || tk?.data?.play) : tk?.data?.play
       if (mediaUrl) {
-        const buf = await fetchBuffer(mediaUrl)
-        if (ctx.cmdName.includes('mp3') || ctx.cmdName === 'audio') {
+        const buf = await fetchBuffer(mediaUrl, { timeout: 35000 })
+        if (audioOnly) {
           return ctx.send({ audio: buf, mimetype: 'audio/mpeg', ptt: false })
         }
-        return ctx.send({ video: buf, caption: `📥 *${platform.toUpperCase()} Downloaded*` })
+        return ctx.send({ video: buf, caption: `🎵 *${platform.toUpperCase()} Downloaded*` })
       }
     }
-    await ctx.reply(`📥 *${platform.toUpperCase()} Search/Download:* \`${query}\`\n🔗 Link/Query received — processing via downloader pipeline.`)
+    // Route through the full multi-fallback downloader in commands/download.js
+    return await handleMediaDownload(ctx, audioOnly, platform.toUpperCase())
   } catch (e) {
     await ctx.reply(`❌ ${platform} download error: ${e.message}`)
   }

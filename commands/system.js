@@ -93,17 +93,67 @@ function formatCategorySection(cat, prefix) {
   )
 }
 
-function formatCompactCategorySection(cat, prefix) {
+// Strictly resolve this session's OWN botName & ownerName (never leak another user's brand)
+function getOwnSessionIdentity(ctx) {
+  const activeBotId = norm(ctx.botNumber || ctx.sock?.__aitmadSessionId || ctx.sock?.user?.id || ctx.sock?.user?.jid || '')
+  const scope = activeBotId ? `session:${activeBotId}` : 'session:default'
+  const rawBrand = getSessionBrand(activeBotId)
+  const brandOwnerId = norm(rawBrand?.owner || '')
+  const brandMatches = !brandOwnerId || !activeBotId || brandOwnerId === activeBotId
+
+  const savedBotName = String(getSetting(scope, 'botName', '') || '').trim()
+  const savedOwnerName = String(getSetting(scope, 'ownerName', '') || '').trim()
+
+  const botName = savedBotName || (brandMatches && rawBrand?.name ? String(rawBrand.name).trim() : '') || 'AITMAD-MD BOT'
+  const ownerName = savedOwnerName || (brandMatches && rawBrand?.ownerName ? String(rawBrand.ownerName).trim() : '') || 'Owner'
+
+  return { activeBotId, scope, botName, ownerName }
+}
+
+function getCleanCategoryLabel(cat) {
+  const raw = String(CATEGORY_LABELS[cat] || cat || 'OTHER')
+  return raw.replace(/^[^\w]+/, '').trim().toUpperCase() || String(cat || 'OTHER').toUpperCase()
+}
+
+function formatCategoryBlock(cat, style = '4') {
   const list = getCommandsByCategory(cat)
   if (!list.length) return ''
-  const rawLabel = CATEGORY_LABELS[cat] || cat.toUpperCase()
-  const styledLabel = toSpecialLetters(rawLabel)
-  const totalTriggers = list.reduce((sum, c) => sum + c.allNames.length, 0)
-  const line = list.map((c) => `${prefix}${c.name}`).join(' • ')
+  const label = getCleanCategoryLabel(cat)
+  const names = list.map((c) => toSmallCaps(c.name))
+
+  if (style === '1') {
+    return (
+      `\`『 ${label} 』\`\n` +
+      `╭┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄⊷\n` +
+      names.map((n) => `*│ ◈ ${n}*`).join('\n') +
+      `\n╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄⊷`
+    )
+  }
+
+  if (style === '2') {
+    return (
+      `\`《 ${label} 》\`\n` +
+      `╭═══════════════════⊷\n` +
+      names.map((n) => `*┃ ⬢ ${n}*`).join('\n') +
+      `\n╰═══════════════════⊷`
+    )
+  }
+
+  if (style === '3') {
+    return (
+      `\`【 ${label} 】\`\n` +
+      `╭───────────────────⊷\n` +
+      names.map((n) => `*┆ ✦ ${n}*`).join('\n') +
+      `\n╰───────────────────⊷`
+    )
+  }
+
+  // Style 4: Exact JAWAD-MD style design with our bot's real commands
   return (
-    `┏━━✦ ${styledLabel} 〔${toSpecialLetters(totalTriggers)}〕\n` +
-    `┃ ${line}\n` +
-    `┗━━━━━━━━━━━━━━━━━━✦`
+    `\`『 ${label} 』\`\n` +
+    `╭───────────────────⊷\n` +
+    names.map((n) => `*┋ ⬡ ${n}*`).join('\n') +
+    `\n╰───────────────────⊷`
   )
 }
 
@@ -112,7 +162,7 @@ function splitLongSection(sectionText) {
 }
 
 async function sendMenuMediaIfConfigured(ctx, text) {
-  const scope = sessionModeKey(ctx.botNumber)
+  const { scope } = getOwnSessionIdentity(ctx)
   const menuDp = getSetting(scope, 'menuDp', '') || getSetting(scope, 'menuPic', '')
   const menuAudio = getSetting(scope, 'menuAudio', '')
 
@@ -136,13 +186,12 @@ async function sendMenuMediaIfConfigured(ctx, text) {
 }
 
 async function sendFullMenu(ctx) {
-  const scope = sessionModeKey(ctx.botNumber)
-  const brand = getSessionBrand(ctx.botNumber)
-  const botName = getSetting(scope, 'botName', brand?.name || 'AITMAD-MD BOT')
-  const ownerName = getSetting(scope, 'ownerName', brand?.ownerName || 'Owner')
+  const { scope, botName, ownerName } = getOwnSessionIdentity(ctx)
   const prefix = ctx.prefix
   const filter = String(ctx.text || '').trim().toLowerCase()
   const categories = getCategories()
+  const activeStyleRaw = String(getSetting(scope, 'menuStyle', '') || getSetting('global', 'menuStyle', '4')).trim()
+  const style = ['1', '2', '3', '4'].includes(activeStyleRaw) ? activeStyleRaw : '4'
 
   if (filter) {
     const matchedCat = categories.find(
@@ -150,45 +199,107 @@ async function sendFullMenu(ctx) {
     )
     if (!matchedCat) {
       return ctx.reply(
-        `❌ ${toSpecialLetters('Section')} *"${ctx.text}"* ${toSmallCaps('nahi mila')}.\n${toSpecialLetters('Available:')} ${categories.join(', ')}`
+        `❌ Section *"${ctx.text}"* nahi mila.\nAvailable: ${categories.join(', ')}`
       )
     }
-    const sec = formatCategorySection(matchedCat, prefix)
-    return ctx.reply(sec)
+    const sec = formatCategoryBlock(matchedCat, style)
+    return ctx.reply(`${sec}\n\n> *© ᴘᴏᴡᴇʀᴇᴅ ʙʏ ${ownerName}*`)
   }
 
-  const totalEntries = getAllCommands().length
   const totalNames = getTotalCommandNamesCount()
-  const memUsed = (process.memoryUsage().rss / 1024 / 1024).toFixed(1)
   const uptimeText = formatUptime(Date.now() - BOT_START_TIME)
-
-  const header =
-    `◈━━━━━━━━━━✦━━━━━━━━━━◈\n` +
-    `   ⚡ ${toSpecialLetters(botName)}\n` +
-    `◈━━━━━━━━━━✦━━━━━━━━━━◈\n` +
-    `  ▸ ${toSmallCaps('owner')} : ${toSpecialLetters(ownerName)}\n` +
-    `  ▸ ${toSmallCaps('prefix')} : ${toSpecialLetters(prefix)}\n` +
-    `  ▸ ${toSmallCaps('commands')} : ${toSpecialLetters(totalNames)} (${toSpecialLetters(totalEntries)} ${toSmallCaps('groups')})\n` +
-    `  ▸ ${toSmallCaps('ram')} : ${toSpecialLetters(memUsed)} ᴍʙ\n` +
-    `  ▸ ${toSmallCaps('uptime')} : ${toSpecialLetters(uptimeText)}\n` +
-    `◈━━━━━━━━━━✦━━━━━━━━━━◈\n` +
-    `  ✦ ${toSpecialLetters('ALL COMMANDS MENU')} ✦`;
+  const botMode = String(getSetting(scope, 'mode', 'public') || 'public').toLowerCase()
+  const ownerSmall = ownerName
 
   const sections = []
   for (const cat of categories) {
-    const sec = formatCompactCategorySection(cat, prefix)
+    const sec = formatCategoryBlock(cat, style)
     if (sec) sections.push(sec)
   }
 
-  const footer =
-    `◈━━━━━━━━━━✦━━━━━━━━━━◈\n` +
-    `  ${toSmallCaps('type')} ${prefix}menu <section> ${toSmallCaps('for aliases')}\n` +
-    `  ⚡ ${toSpecialLetters(botName)}\n` +
-    `◈━━━━━━━━━━✦━━━━━━━━━━◈`;
+  let header = ''
+  if (style === '1') {
+    header =
+      `*╭┄───〔 ${botName} 〕───┄⊷*\n` +
+      `*│◈ Owner:* ${ownerSmall}\n` +
+      `*│◈ Commands:* ${totalNames}\n` +
+      `*│◈ Runtime:* ${uptimeText}\n` +
+      `*│◈ Prefix:* ${prefix}\n` +
+      `*│◈ Mode:* ${botMode}\n` +
+      `*│◈ Version:* ${toSmallCaps('ultra')}\n` +
+      `*╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄⊷*`
+  } else if (style === '2') {
+    header =
+      `*╭═══〔 ${botName} 〕═══⊷*\n` +
+      `*┃⬢ Owner:* ${ownerSmall}\n` +
+      `*┃⬢ Commands:* ${totalNames}\n` +
+      `*┃⬢ Runtime:* ${uptimeText}\n` +
+      `*┃⬢ Prefix:* ${prefix}\n` +
+      `*┃⬢ Mode:* ${botMode}\n` +
+      `*┃⬢ Version:* ${toSmallCaps('ultra')}\n` +
+      `*╰═══════════════════⊷*`
+  } else if (style === '3') {
+    header =
+      `*╭───〔 ✦ ${botName} ✦ 〕───⊷*\n` +
+      `*┆✦ Owner:* ${ownerSmall}\n` +
+      `*┆✦ Commands:* ${totalNames}\n` +
+      `*┆✦ Runtime:* ${uptimeText}\n` +
+      `*┆✦ Prefix:* ${prefix}\n` +
+      `*┆✦ Mode:* ${botMode}\n` +
+      `*┆✦ Version:* ${toSmallCaps('ultra')}\n` +
+      `*╰───────────────────⊷*`
+  } else {
+    // Style 4 (Default): Exact JAWAD-MD style header with THIS logged-in user's own botName & ownerName
+    header =
+      `*╭┈───〔 ${botName} 〕┈───⊷*\n` +
+      `*├✦ Owner:* ${ownerSmall}\n` +
+      `*├✦ Commands:* ${totalNames}\n` +
+      `*├✦ Runtime:* ${uptimeText}\n` +
+      `*├✦ Prefix:* ${prefix}\n` +
+      `*├✦ Mode:* ${botMode}\n` +
+      `*├✦ Version:* ${toSmallCaps('ultra')}\n` +
+      `*╰───────────────────⊷*`
+  }
 
-  const fullSingleMessage = `${header}\n\n${sections.join('\n\n')}\n\n${footer}`
+  const footer = `\n\n> *© ᴘᴏᴡᴇʀᴇᴅ ʙʏ ${ownerSmall}*`
+  const fullSingleMessage = `${header}\n\n${sections.join('\n')}${footer}`
   await sendMenuMediaIfConfigured(ctx, fullSingleMessage)
 }
+
+registerCommand({
+  name: ['setmenu', 'menustyle'],
+  category: 'system',
+  ownerOnly: true,
+  description: 'Select menu style (1, 2, 3, or 4)',
+  usage: 'setmenu <1|2|3|4>',
+  handler: async (ctx) => {
+    const { scope } = getOwnSessionIdentity(ctx)
+    const { setSetting } = require('../lib/core')
+    const choice = String(ctx.text || '').trim()
+
+    const names = {
+      '1': 'Ultra Dashed (◈)',
+      '2': 'Royal Hex (⬢)',
+      '3': 'Starlight Capsule (✦)',
+      '4': 'Jawad-MD Classic (⬡)'
+    }
+
+    if (!['1', '2', '3', '4'].includes(choice)) {
+      const cur = String(getSetting(scope, 'menuStyle', '4'))
+      return ctx.reply(
+        `🎨 *Menu Styles*\n\n` +
+        `• Current: *Style ${cur} (${names[cur] || names['4']})*\n` +
+        `• \`${ctx.prefix}setmenu 1\` — Ultra Dashed (◈)\n` +
+        `• \`${ctx.prefix}setmenu 2\` — Royal Hex (⬢)\n` +
+        `• \`${ctx.prefix}setmenu 3\` — Starlight Capsule (✦)\n` +
+        `• \`${ctx.prefix}setmenu 4\` — Jawad-MD Classic (⬡)`
+      )
+    }
+
+    setSetting(scope, 'menuStyle', choice)
+    return ctx.reply(`✅ Menu style *${choice} — ${names[choice]}* activate ho gaya!\nAb \`${ctx.prefix}menu\` check karein.`)
+  }
+})
 
 registerCommand({
   name: ['alive', 'bot'],

@@ -65,18 +65,45 @@ async function searchYouTube(query) {
 async function ytdlpDownload(url, audioOnly = false) {
   const ext = audioOnly ? 'mp3' : 'mp4'
   const outP = dlTmpPath(ext)
+  let ffmpegBin = ''
+  try { ffmpegBin = require('ffmpeg-static') || '' } catch (_) {}
+  const hasFfmpeg = Boolean(ffmpegBin && fs.existsSync(ffmpegBin))
+  const common = ['--no-playlist', '--no-warnings', '--no-check-certificates', '--geo-bypass', '--user-agent', DL_UA]
+  if (hasFfmpeg) common.push('--ffmpeg-location', ffmpegBin)
   try {
-    const args = audioOnly
-      ? ['-x', '--audio-format', 'mp3', '--no-playlist', '-o', outP, url]
-      : ['-f', 'best[ext=mp4][filesize<50M]/best[ext=mp4]/best', '--no-playlist', '-o', outP, url]
-    await runCmd('yt-dlp', args, 60000)
-    if (fs.existsSync(outP) && fs.statSync(outP).size > 500) {
-      return fs.readFileSync(outP)
+    const argsList = audioOnly
+      ? (hasFfmpeg
+          ? [
+              [...common, '-f', 'bestaudio/best', '-x', '--audio-format', 'mp3', '--audio-quality', '5', '-o', outP, url],
+              [...common, '-f', 'bestaudio[ext=m4a]/bestaudio/best', '-o', outP, url]
+            ]
+          : [[...common, '-f', 'bestaudio[ext=m4a]/bestaudio/best', '-o', outP, url]])
+      : [
+          [...common, '-f', 'best[ext=mp4][filesize<45M]/best[filesize<45M]/best', '-o', outP, url],
+          [...common, '-f', 'mp4/best', '-o', outP, url]
+        ]
+    for (const args of argsList) {
+      try {
+        rmTmp(outP)
+        await runCmd('yt-dlp', args, 90000)
+        if (fs.existsSync(outP) && fs.statSync(outP).size > 1000) {
+          return fs.readFileSync(outP)
+        }
+        // Check alternate extensions written by yt-dlp
+        for (const altExt of ['mp3', 'm4a', 'webm', 'opus', 'mp4', 'mkv']) {
+          const altP = outP.replace(/\.[^.]+$/, `.${altExt}`)
+          if (fs.existsSync(altP) && fs.statSync(altP).size > 1000) {
+            const buf = fs.readFileSync(altP)
+            rmTmp(altP)
+            return buf
+          }
+        }
+      } catch (_) {}
     }
   } finally {
     rmTmp(outP)
   }
-  throw new Error('yt-dlp failed')
+  throw new Error('yt-dlp unavailable or failed')
 }
 
 async function resolveYtInnertube(url, audioOnly = false) {
@@ -84,14 +111,24 @@ async function resolveYtInnertube(url, audioOnly = false) {
   if (!vid) return null
   const clients = [
     {
+      name: 'ANDROID_VR',
+      ua: 'com.google.android.apps.youtube.vr.oculus/1.56.21 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip',
+      context: { client: { clientName: 'ANDROID_VR', clientVersion: '1.56.21', androidSdkVersion: 32, osName: 'Android', osVersion: '12L', hl: 'en', gl: 'US' } }
+    },
+    {
       name: 'IOS',
-      ua: 'com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)',
-      context: { client: { clientName: 'IOS', clientVersion: '19.29.1', deviceMake: 'Apple', deviceModel: 'iPhone16,2', osName: 'iPhone', osVersion: '17.5.1', hl: 'en', gl: 'US' } }
+      ua: 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)',
+      context: { client: { clientName: 'IOS', clientVersion: '20.10.4', deviceMake: 'Apple', deviceModel: 'iPhone16,2', osName: 'iPhone', osVersion: '18.3.2.22D82', hl: 'en', gl: 'US' } }
     },
     {
       name: 'ANDROID',
-      ua: 'com.google.android.youtube/19.29.37 (Linux; U; Android 11) gzip',
-      context: { client: { clientName: 'ANDROID', clientVersion: '19.29.37', androidSdkVersion: 30, hl: 'en', gl: 'US' } }
+      ua: 'com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip',
+      context: { client: { clientName: 'ANDROID', clientVersion: '20.10.38', androidSdkVersion: 34, hl: 'en', gl: 'US' } }
+    },
+    {
+      name: 'TVHTML5_SIMPLY_EMBEDDED_PLAYER',
+      ua: 'Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) Version/6.0 TV Safari/537.36',
+      context: { client: { clientName: 'TVHTML5_SIMPLY_EMBEDDED_PLAYER', clientVersion: '2.0', hl: 'en', gl: 'US' }, thirdParty: { embedUrl: 'https://www.youtube.com/' } }
     }
   ]
   for (const c of clients) {
@@ -99,17 +136,21 @@ async function resolveYtInnertube(url, audioOnly = false) {
       const res = await axios.post(
         'https://www.youtube.com/youtubei/v1/player?prettyPrint=false',
         { context: c.context, videoId: vid, contentCheckOk: true, racyCheckOk: true },
-        { headers: { 'Content-Type': 'application/json', 'User-Agent': c.ua }, timeout: 15000 }
+        { headers: { 'Content-Type': 'application/json', 'User-Agent': c.ua, Origin: 'https://www.youtube.com' }, timeout: 15000 }
       )
       const sd = res.data?.streamingData
       if (!sd) continue
       const formats = audioOnly
         ? (sd.adaptiveFormats || []).filter((f) => String(f.mimeType || '').startsWith('audio/') && f.url)
         : (sd.formats || []).filter((f) => String(f.mimeType || '').startsWith('video/mp4') && f.url)
-      formats.sort((a, b) => (audioOnly ? (b.bitrate || 0) - (a.bitrate || 0) : (a.contentLength || 0) - (b.contentLength || 0)))
-      const picked = formats.find((f) => !f.contentLength || Number(f.contentLength) < 48 * 1024 * 1024) || formats[0]
+      formats.sort((a, b) => (audioOnly ? (b.bitrate || 0) - (a.bitrate || 0) : (Number(a.contentLength) || 0) - (Number(b.contentLength) || 0)))
+      const picked = formats.find((f) => !f.contentLength || Number(f.contentLength) < 55 * 1024 * 1024) || formats[0]
       if (picked?.url) {
-        const buf = await fetchBuffer(picked.url, { timeout: 45000 })
+        // IMPORTANT: Use the EXACT matching client User-Agent so YouTube CDN doesn't return 403
+        const buf = await fetchBuffer(picked.url, {
+          timeout: 45000,
+          headers: { 'User-Agent': c.ua, Accept: '*/*', Referer: 'https://www.youtube.com/' }
+        })
         if (buf && buf.length > 4000) return buf
       }
     } catch (_) {}
@@ -120,7 +161,7 @@ async function resolveYtInnertube(url, audioOnly = false) {
 async function resolveInvidiousAndLoader(url, audioOnly = false) {
   const vid = extractYtId(url)
   if (vid) {
-    const invInstances = ['https://inv.nadeko.net', 'https://invidious.nerdvpn.de', 'https://yt.artemislena.eu']
+    const invInstances = ['https://inv.nadeko.net', 'https://invidious.nerdvpn.de', 'https://yt.artemislena.eu', 'https://invidious.jing.rocks']
     for (const base of invInstances) {
       try {
         const d = await fetchJson(`${base}/api/v1/videos/${vid}`, { timeout: 12000 })
@@ -134,41 +175,71 @@ async function resolveInvidiousAndLoader(url, audioOnly = false) {
       } catch (_) {}
     }
   }
-  // Loader.to fallback
-  try {
-    const fmt = audioOnly ? 'mp3' : '720'
-    const init = await fetchJson(`https://ab.cococococ.com/ajax/download.php?format=${fmt}&url=${encodeURIComponent(url)}`, { timeout: 15000 })
-    if (init?.id) {
-      for (let i = 0; i < 10; i++) {
+  // Loader.to / Savenow.to polling endpoints (multiple live hosts)
+  const fmt = audioOnly ? 'mp3' : '360'
+  const loaderHosts = [
+    'https://p.savenow.to',
+    'https://p.oceansaver.in',
+    'https://ab.cococococ.com'
+  ]
+  for (const host of loaderHosts) {
+    try {
+      const init = await fetchJson(
+        `${host}/ajax/download.php?copyright=0&format=${fmt}&url=${encodeURIComponent(url)}&api=dfcb6d76f2f6a9894gjkege8a4ab232222`,
+        { timeout: 15000, headers: { Referer: 'https://en.loader.to/', Origin: 'https://en.loader.to' } }
+      )
+      if (!init?.id) continue
+      const progHosts = [host, 'https://p.oceansaver.in', 'https://p.savenow.to']
+      for (let i = 0; i < 14; i++) {
         await new Promise((r) => setTimeout(r, 2000))
-        const prog = await fetchJson(`https://p.oceansaver.in/ajax/progress.php?id=${init.id}`, { timeout: 10000 })
-        if (prog?.download_url) {
-          const buf = await fetchBuffer(prog.download_url, { timeout: 45000 })
+        let done = null
+        for (const ph of progHosts) {
+          try {
+            const p = await fetchJson(`${ph}/ajax/progress.php?id=${encodeURIComponent(init.id)}`, { timeout: 10000 })
+            if (p?.download_url) { done = p.download_url; break }
+            if (p?.success === 1 && p?.text === 'Error') break
+          } catch (_) {}
+        }
+        if (done) {
+          const buf = await fetchBuffer(done, { timeout: 55000 })
           if (buf && buf.length > 4000) return buf
           break
         }
       }
-    }
-  } catch (_) {}
+    } catch (_) {}
+  }
   return null
 }
 
 async function resolvePublicYtApis(url, audioOnly = false) {
   const enc = encodeURIComponent(url)
-  const apiUrls = audioOnly
-    ? [
-        `https://apis.davidcyriltech.my.id/download/ytmp3?url=${enc}`,
-        `https://api.siputzx.my.id/api/d/ytmp3?url=${enc}`,
-        `https://api.giftedtech.web.id/api/download/ytmp3?apikey=gifted&url=${enc}`,
-        `https://api.agatz.xyz/api/ytmp3?url=${enc}`,
-        `https://bk9.fun/download/youtube?url=${enc}`
-      ]
+  const isYt = /youtube\.com|youtu\.be/i.test(url)
+  const apiUrls = isYt
+    ? (audioOnly
+        ? [
+            `https://apis.davidcyriltech.my.id/download/ytmp3?url=${enc}`,
+            `https://api.siputzx.my.id/api/d/ytmp3?url=${enc}`,
+            `https://api.giftedtech.web.id/api/download/ytmp3?apikey=gifted&url=${enc}`,
+            `https://api.agatz.xyz/api/ytmp3?url=${enc}`,
+            `https://bk9.fun/download/youtube?url=${enc}`,
+            `https://api.vreden.my.id/api/ytmp3?url=${enc}`,
+            `https://api.ryzendesu.vip/api/downloader/ytmp3?url=${enc}`
+          ]
+        : [
+            `https://apis.davidcyriltech.my.id/download/ytmp4?url=${enc}`,
+            `https://api.siputzx.my.id/api/d/ytmp4?url=${enc}`,
+            `https://api.giftedtech.web.id/api/download/ytmp4?apikey=gifted&url=${enc}`,
+            `https://api.agatz.xyz/api/ytmp4?url=${enc}`,
+            `https://bk9.fun/download/youtube?url=${enc}`,
+            `https://api.vreden.my.id/api/ytmp4?url=${enc}`,
+            `https://api.ryzendesu.vip/api/downloader/ytmp4?url=${enc}`
+          ])
     : [
-        `https://apis.davidcyriltech.my.id/download/ytmp4?url=${enc}`,
-        `https://api.siputzx.my.id/api/d/ytmp4?url=${enc}`,
-        `https://api.giftedtech.web.id/api/download/ytmp4?apikey=gifted&url=${enc}`,
-        `https://api.agatz.xyz/api/ytmp4?url=${enc}`,
-        `https://bk9.fun/download/youtube?url=${enc}`
+        `https://api.siputzx.my.id/api/d/all?url=${enc}`,
+        `https://apis.davidcyriltech.my.id/download/all?url=${enc}`,
+        `https://api.agatz.xyz/api/downloader?url=${enc}`,
+        `https://api.ryzendesu.vip/api/downloader/all?url=${enc}`,
+        `https://bk9.fun/download/alldownload?url=${enc}`
       ]
 
   for (const ep of apiUrls) {
@@ -242,14 +313,47 @@ async function handleMediaDownload(ctx, audioOnly = false, label = 'Download') {
   }
 
   let buf = null
-  try { buf = await ytdlpDownload(targetUrl, audioOnly) } catch (_) {}
-  if (!buf) buf = await resolveYtInnertube(targetUrl, audioOnly)
-  if (!buf) buf = await resolveInvidiousAndLoader(targetUrl, audioOnly)
-  if (!buf) buf = await resolvePublicYtApis(targetUrl, audioOnly)
-  if (!buf) buf = await resolveCobalt(targetUrl, audioOnly)
+  const isYtUrl = /youtube\.com|youtu\.be/i.test(targetUrl)
+
+  // 1) TikTok direct TikWM resolver
+  if (!buf && /tiktok\.com/i.test(targetUrl)) {
+    try {
+      const tk = await fetchJson(`https://www.tikwm.com/api/?url=${encodeURIComponent(targetUrl)}`, { timeout: 15000 })
+      const tkUrl = audioOnly ? (tk?.data?.music || tk?.data?.play) : (tk?.data?.play || tk?.data?.wmplay)
+      if (tkUrl) {
+        const b = await fetchBuffer(tkUrl, { timeout: 35000 })
+        if (b && b.length > 4000) buf = b
+      }
+    } catch (_) {}
+  }
+
+  // 2) Direct YouTube Innertube API (no third-party wrapper needed!)
+  if (!buf && isYtUrl) {
+    try { buf = await resolveYtInnertube(targetUrl, audioOnly) } catch (_) {}
+  }
+
+  // 3) Try yt-dlp directly if installed on server
+  if (!buf) {
+    try { buf = await ytdlpDownload(targetUrl, audioOnly) } catch (_) {}
+  }
+
+  // 4) Public multi-platform & YouTube downloader APIs
+  if (!buf) {
+    try { buf = await resolvePublicYtApis(targetUrl, audioOnly) } catch (_) {}
+  }
+
+  // 5) Invidious & Loader.to fallback (YouTube)
+  if (!buf && isYtUrl) {
+    try { buf = await resolveInvidiousAndLoader(targetUrl, audioOnly) } catch (_) {}
+  }
+
+  // 6) Cobalt API fallback
+  if (!buf) {
+    try { buf = await resolveCobalt(targetUrl, audioOnly) } catch (_) {}
+  }
 
   if (!buf) {
-    return ctx.reply(`⚠️ *${label}:* ${title}\n🔗 ${targetUrl}\n_(Direct stream temporarily unavailable — link above.)_`)
+    return ctx.reply(`⚠️ *${label}:* ${title}\n🔗 ${targetUrl}\n_(Server se direct file fetch nahi ho saki — link upar hai, dobara try karein.)_`)
   }
   if (audioOnly) {
     await ctx.send({ audio: buf, mimetype: 'audio/mpeg', ptt: false, fileName: `${title.slice(0, 40)}.mp3` })

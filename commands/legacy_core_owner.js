@@ -13,7 +13,8 @@ const {
   parseOnOff,
   fetchJson,
   fetchBuffer,
-  synthesizeTtsAudio
+  synthesizeTtsAudio,
+  askMetaAiBridge
 } = require('../lib/core')
 const { cmd, COMMANDS, getAllCommands, getTotalCommandNamesCount } = require('../lib/registry')
 
@@ -218,6 +219,10 @@ cmd(['autoviewonce', 'autoviewsview', 'autolikestatus', 'statusseen', 'statusrea
   const parsed = parseOnOff(ctx.text)
   const next = parsed === null ? !getSetting(scope, key, false) : parsed
   setSetting(scope, key, next)
+  if (key === 'autoreply') {
+    setSetting(scope, 'autoReplyEnabled', next)
+    if (!next) setSetting(scope, 'chatbot', false)
+  }
   await ctx.reply(`🛡️ *${ctx.cmdName.toUpperCase()}:* ${next ? 'ON ✅' : 'OFF ❌'}`)
 }, { category: 'ghost', ownerOnly: true })
 
@@ -260,12 +265,10 @@ for (const name of AI_MODELS) {
     const q = String(ctx.text || '').trim()
     if (!q) return ctx.reply(`Usage: ${ctx.prefix}${name} <your question>`)
     try {
-      const prompt = `[Act as ${name.toUpperCase()} assistant] ${q}`
-      const res = await fetchJson(`https://text.pollinations.ai/${encodeURIComponent(prompt)}`)
-      const out = typeof res === 'string' ? res : (res?.text || res?.response || JSON.stringify(res))
-      await ctx.reply(`🤖 *${name.toUpperCase()}:*\n\n${String(out).slice(0, 3500)}`)
+      const out = await askMetaAiBridge(ctx.sock, q, { persona: name.toUpperCase() })
+      await ctx.reply(`🤖 *${name.toUpperCase()} (Meta AI):*\n\n${String(out).slice(0, 3500)}`)
     } catch (e) {
-      await ctx.reply(`❌ AI Error (${name}): ${e.message}`)
+      await ctx.reply(`❌ Meta AI Error (${name}): ${e.message}`)
     }
   }, { category: 'ai', description: `Ask ${name.toUpperCase()} AI` })
 }
@@ -298,8 +301,8 @@ cmd(['say', 'speak'], async (ctx) => {
   const text = String(ctx.text || '').trim()
   if (!text) return ctx.reply(`Usage: ${ctx.prefix}${ctx.cmdName} <text>`)
   try {
-    const { buffer, mimetype, ptt } = await synthesizeTtsAudio(text)
-    await ctx.send({ audio: buffer, mimetype, ptt })
+    const { buffer } = await synthesizeTtsAudio(text)
+    await ctx.send({ audio: buffer, mimetype: 'audio/ogg; codecs=opus', ptt: true })
   } catch (e) {
     await ctx.reply(`❌ TTS error: ${e.message}`)
   }
