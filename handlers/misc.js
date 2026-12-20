@@ -1,3 +1,5 @@
+const fs = require('fs')
+const path = require('path')
 'use strict'
 
 const {
@@ -8,11 +10,17 @@ const {
   toJid,
   isGroupJid,
   isGroupAdmin,
+  getGroupMeta,
+  getSessionBrand,
+  unwrapMessageLayers,
   fetchJson,
   pick,
   parseOnOff,
   needAdmin,
-  needOwner
+  needOwner,
+  isMetaAiJid,
+  setupMetaAiBridge,
+  askMetaAiBridge
 } = require('../lib/core')
 const { registerCommand } = require('../lib/registry')
 
@@ -22,7 +30,6 @@ const BAD_WORDS = [
 ]
 
 const REACT_EMOJIS = ['❤️', '🔥', '✨', '👍', '⚡', '💯', '😎', '🌟']
-const antilinkWarns = new Map()
 
 // 1. antibad_handler
 async function antibad_handler(sock, m, ctx) {
@@ -88,35 +95,62 @@ async function antigm_detector(sock, m, ctx) {
   return true
 }
 
-// 4. antilink_handler
+// 4. antilink_handler (STRICT: Zero Warnings — Immediate Delete + Instant Kick)
 async function antilink_handler(sock, m, ctx) {
-  if (!ctx.isGroup || ctx.isBot || ctx.isOwner || ctx.isAdmin) return false
+  if (!ctx.isGroup || ctx.isBot || m.key?.fromMe || ctx.isOwner || ctx.isAdmin) return false
   if (!getSetting(ctx.from, 'antilink', false)) return false
-  const text = String(ctx.body || '')
-  const hasLink = /(https?:\/\/[^\s]+|chat\.whatsapp\.com\/[A-Za-z0-9]+|wa\.me\/[0-9]+)/i.test(text)
+
+  const unwrapped = unwrapMessageLayers(m.message || {}) || m.message || {}
+  const text = [
+    ctx.body,
+    unwrapped.conversation,
+    unwrapped.extendedTextMessage?.text,
+    unwrapped.extendedTextMessage?.matchedText,
+    unwrapped.extendedTextMessage?.canonicalUrl,
+    unwrapped.imageMessage?.caption,
+    unwrapped.videoMessage?.caption,
+    unwrapped.documentMessage?.caption
+  ].filter(Boolean).join(' ')
+
+  const hasLink = /(https?:\/\/[^\s]+|www\.[^\s]+|chat\.whatsapp\.com\/[A-Za-z0-9_-]+|wa\.me\/[0-9]+|t\.me\/[^\s]+|bit\.ly\/[^\s]+|tinyurl\.com\/[^\s]+|\b[a-z0-9-]+\.(com|net|org|pk|in|io|me|xyz|co|info|ly|gg|app|site|shop|link)(\/[^\s]*)?)/i.test(text)
   if (!hasLink) return false
 
-  if (ctx.isBotAdmin) {
+  let botIsAdmin = Boolean(ctx.isBotAdmin)
+  if (!botIsAdmin) {
+    try {
+      await getGroupMeta(sock, ctx.from, true)
+      botIsAdmin = await isGroupAdmin(sock, ctx.from, sock?.user?.id || ctx.botNumber)
+    } catch (_) {}
+  }
+
+  const targetParticipant = m.key?.participant || ctx.sender
+
+  if (!botIsAdmin) {
+    // Bot cannot delete or kick without admin rights
+    return true
+  }
+
+  // (a) Delete the offending link message for everyone immediately
+  try {
+    await sock.sendMessage(ctx.from, {
+      delete: {
+        remoteJid: ctx.from,
+        fromMe: false,
+        id: m.key.id,
+        participant: targetParticipant
+      }
+    })
+  } catch (_) {
     try { await sock.sendMessage(ctx.from, { delete: m.key }) } catch (_) {}
   }
 
-  const maxWarn = Number(getSetting(ctx.from, 'antilinkWarnLimit', 3)) || 3
-  const warnKey = `${ctx.from}:${norm(ctx.sender)}`
-  const warns = (antilinkWarns.get(warnKey) || 0) + 1
-  antilinkWarns.set(warnKey, warns)
-
-  if (warns >= maxWarn && ctx.isBotAdmin) {
-    antilinkWarns.delete(warnKey)
-    try { await sock.groupParticipantsUpdate(ctx.from, [ctx.sender], 'remove') } catch (_) {}
-    await sock.sendMessage(ctx.from, {
-      text: `🔗 *Anti-Link:* @${norm(ctx.sender)} ne ${maxWarn} warnings cross kar li — group se remove kar diya gaya.`,
-      mentions: [ctx.sender]
-    })
-  } else {
-    await sock.sendMessage(ctx.from, {
-      text: `⚠️ *Anti-Link Warning (${warns}/${maxWarn}):* @${norm(ctx.sender)}, is group me links allow nahi hain.`,
-      mentions: [ctx.sender]
-    })
+  // (b) Immediately kick/remove the user (no warnings, no strike counter)
+  try {
+    await sock.groupParticipantsUpdate(ctx.from, [targetParticipant], 'remove')
+  } catch (_) {
+    if (ctx.sender && ctx.sender !== targetParticipant) {
+      try { await sock.groupParticipantsUpdate(ctx.from, [ctx.sender], 'remove') } catch (_) {}
+    }
   }
   return true
 }
@@ -160,7 +194,7 @@ async function autojoingroups_handler(sock, m, ctx) {
 
 // 8. autoreact_event
 async function autoreact_event(sock, m, ctx) {
-  if (ctx.isBot || m.key?.fromMe) return false
+  if (ctx.isBot || m.key?.fromMe || isMetaAiJid(ctx.from)) return false
   const botNum = norm(ctx.botNumber || sock?.__aitmadSessionId || '')
   if (!botNum) return false
   const scope = sessionModeKey(botNum)
@@ -176,41 +210,75 @@ async function autoreact_event(sock, m, ctx) {
   }
 }
 
+// Single source-of-truth check for ALL auto-reply / AI-chat / mention-reply / status-reply handlers
+function isAutoReplyEnabled(scope, chatJid = '') {
+  const globalFlag = getSetting('global', 'autoReplyEnabled', undefined)
+  if (globalFlag === false) return false
+
+  const sessionFlag = getSetting(scope, 'autoReplyEnabled', undefined)
+  if (sessionFlag === false) return false
+
+  const legacySessionFlag = getSetting(scope, 'autoreply', undefined)
+  if (legacySessionFlag === false) return false
+
+  if (sessionFlag === true || legacySessionFlag === true) return true
+  if (getSetting(scope, 'chatbot', false) === true) return true
+  if (chatJid && getSetting(chatJid, 'chatbot', false) === true) return true
+  return false
+}
+
 // 9. chatbot_handler
 async function chatbot_handler(sock, m, ctx) {
-  if (ctx.isBot || m.key?.fromMe || ctx.isCommand) return false
   const botNum = norm(ctx.botNumber || sock?.__aitmadSessionId || '')
   if (!botNum) return false
   const scope = sessionModeKey(botNum)
-  const enabled = Boolean(getSetting(scope, 'chatbot', false))
-  if (!enabled) return false
+  if (!isAutoReplyEnabled(scope, ctx.from)) return false
+  if (ctx.isBot || m.key?.fromMe || ctx.isCommand || isMetaAiJid(ctx.from)) return false
   const text = String(ctx.body || '').trim()
   if (!text || text.length < 2) return false
 
   // In groups, only reply when bot is mentioned or replied to
   if (ctx.isGroup) {
-    const botNum = norm(ctx.botNumber)
     const mentioned = Array.isArray(m.mentionedJid) && m.mentionedJid.some((j) => norm(j) === botNum)
     const repliedToBot = m.quoted && norm(m.quoted.sender) === botNum
     if (!mentioned && !repliedToBot) return false
   }
 
+  const ownerDetails = String(
+    getSetting(scope, `details:${toJid(botNum)}`, '') ||
+    getSetting(scope, 'ownerDetails', '') ||
+    ''
+  ).trim()
+  const backIn = String(getSetting(scope, 'ownerBackIn', '30 minutes')).trim()
+
+  const bridgePrompt = [
+    'Tum is WhatsApp account ke smart AI assistant ho (Meta AI).',
+    'Owner abhi busy hain aur taqreeban ' + backIn + ' (20 min / 30 min / 1 ghante) mein online honge.',
+    'Pehle pyar aur polite tareeqe se batao ke "Abhi busy hain, batao main aapki kya madad kar sakta hoon?"',
+    ownerDetails ? ('Owner ki details (zaroorat par share karo): ' + ownerDetails) : '',
+    'Phir user ke sawal ka seedha, mukhtasar aur helpful jawab do (user ki zubaan mein — Roman Urdu/Urdu/English).',
+    'User message: ' + text
+  ].filter(Boolean).join('\n')
+
   try {
-    const prompt = `You are a friendly WhatsApp assistant. Reply concisely and naturally in the user's language (English or Roman Urdu). User: ${text}`
-    const res = await fetchJson(`https://text.pollinations.ai/${encodeURIComponent(prompt)}`, { timeout: 15000 })
-    const replyText = typeof res === 'string' ? res.trim() : (res?.text || res?.response || '')
+    const replyText = await askMetaAiBridge(sock, bridgePrompt, { persona: 'Meta AI', timeoutMs: 20000 })
     if (replyText) {
-      await sock.sendMessage(ctx.from, { text: replyText.slice(0, 1500) }, { quoted: m })
+      await sock.sendMessage(ctx.from, { text: replyText.slice(0, 1800) }, { quoted: m })
       return true
     }
-  } catch (_) {}
+  } catch (_) {
+    const fallbackMsg = `🤖 Abhi busy hain — batao main aapki kya madad kar sakta hoon?\n${ownerDetails ? `📋 *Details:* ${ownerDetails}\n` : ''}⏳ Taqreeban *${backIn}* mein online aa jayein ge.`
+    await sock.sendMessage(ctx.from, { text: fallbackMsg }, { quoted: m }).catch(() => {})
+    return true
+  }
   return false
 }
 
 // 10. mention_handler
 async function mention_handler(sock, m, ctx) {
-  if (ctx.isBot || m.key?.fromMe || !ctx.isGroup) return false
   const scope = sessionModeKey(ctx.botNumber)
+  if (!isAutoReplyEnabled(scope, ctx.from)) return false
+  if (ctx.isBot || m.key?.fromMe || !ctx.isGroup) return false
   if (!getSetting(scope, 'mention', false)) return false
   const botNum = norm(ctx.botNumber)
   const ownerNum = norm(getSetting(scope, 'ownerJid', '') || botNum)
@@ -229,7 +297,7 @@ async function statussaver_event(sock, rawMsg, botNumber) {
     const scope = sessionModeKey(botNumber)
     const autoSeen = getSetting(scope, 'autostatusseen', true)
     const autoReact = getSetting(scope, 'autostsreact', false)
-    const autoReply = getSetting(scope, 'autostsreply', false)
+    const autoReply = isAutoReplyEnabled(scope) && getSetting(scope, 'autostsreply', false)
 
     if (autoSeen) {
       try { await sock.readMessages([rawMsg.key]) } catch (_) {}
@@ -262,13 +330,18 @@ async function runMiscHandlers(sock, m, ctx) {
   if (await antisticker_detector(sock, m, ctx)) return true
   if (await antivideo_detector(sock, m, ctx)) return true
   autoreact_event(sock, m, ctx).catch(() => {})
-  mention_handler(sock, m, ctx).catch(() => {})
-  chatbot_handler(sock, m, ctx).catch(() => {})
+  const _arScope = sessionModeKey(ctx.botNumber || sock?.__aitmadSessionId || '')
+  if (isAutoReplyEnabled(_arScope, ctx.from)) {
+    mention_handler(sock, m, ctx).catch(() => {})
+    chatbot_handler(sock, m, ctx).catch(() => {})
+  }
   return false
 }
 
 function setupEventListeners(sock) {
-  if (!sock || sock.__miscListenersInstalled) return
+  if (!sock) return
+  setupMetaAiBridge(sock)
+  if (sock.__miscListenersInstalled) return
   sock.__miscListenersInstalled = true
   sock.ev.on('messages.upsert', async ({ messages }) => {
     const liveBotNumber = norm(sock?.user?.id || sock?.__aitmadSessionId || '')
@@ -277,6 +350,89 @@ function setupEventListeners(sock) {
       if (rawMsg?.key?.remoteJid === 'status@broadcast') {
         statussaver_event(sock, rawMsg, liveBotNumber).catch(() => {})
       }
+    }
+  })
+
+  sock.ev.on('group-participants.update', async (update) => {
+    try {
+      if (!update || !update.id) return
+      const action = String(update.action || '').toLowerCase()
+      if (action !== 'add' && action !== 'invite') return
+      const groupJid = update.id
+      // Enabled by default for new members; can still be turned OFF with .welcome off
+      const welcomeSetting = getSetting(groupJid, 'welcome', true)
+      if (welcomeSetting === false) return
+
+      const rawParticipants = Array.isArray(update.participants) ? update.participants : []
+      if (!rawParticipants.length) return
+
+      let meta = null
+      try { meta = await getGroupMeta(sock, groupJid, true) } catch (_) {}
+      const groupName = meta?.subject || 'Group'
+      const memberCount = Array.isArray(meta?.participants) ? meta.participants.length : rawParticipants.length
+      const liveBotNumber = norm(sock?.user?.id || sock?.__aitmadSessionId || '')
+      const brand = typeof getSessionBrand === 'function' ? getSessionBrand(liveBotNumber) : null
+      const botName = (brand && brand.name) ? brand.name : 'AITMAD MD'
+
+      const joinTime = new Date().toLocaleTimeString('en-US', {
+        timeZone: 'Asia/Karachi',
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true
+      })
+
+      // Check multiple possible image locations inside the bot folder
+      const imgCandidates = [
+        path.join(__dirname, '..', 'assets', 'welcome.jpg'),
+        path.join(__dirname, '..', 'assets', 'welcome.png'),
+        path.join(__dirname, '..', 'assets', 'welcome.jpeg'),
+        path.join(__dirname, '..', 'welcome.jpg'),
+        path.join(__dirname, '..', 'welcome.png')
+      ]
+      let welcomeImgBuf = null
+      for (const c of imgCandidates) {
+        if (fs.existsSync(c)) {
+          try { welcomeImgBuf = fs.readFileSync(c); break } catch (_) {}
+        }
+      }
+
+      for (const pItem of rawParticipants) {
+        const participantJid = typeof pItem === 'string'
+          ? pItem
+          : (pItem?.id || pItem?.jid || pItem?.phoneNumber || '')
+        if (!participantJid) continue
+        const mentionUser = norm(participantJid)
+        const caption =
+          `╭━〔 *WELCOME* 〕━⬣\n` +
+          `┃\n` +
+          `┃ 👋 *Hey @${mentionUser}!*\n` +
+          `┃\n` +
+          `┃ 🎉 Welcome to *${groupName}*\n` +
+          `┃ 📊 You're member *#${memberCount}*\n` +
+          `┃ 🕒 Joined: ${joinTime}\n` +
+          `┃\n` +
+          `╰━━〔 *${botName}* 〕━━⬣`
+
+        try {
+          if (welcomeImgBuf) {
+            await sock.sendMessage(groupJid, {
+              image: welcomeImgBuf,
+              caption,
+              mentions: [participantJid]
+            })
+          } else {
+            await sock.sendMessage(groupJid, {
+              text: caption,
+              mentions: [participantJid]
+            })
+          }
+          console.log('[WELCOME] Sent welcome to', mentionUser, 'in', groupJid)
+        } catch (sendErr) {
+          console.error('[WELCOME_SEND_ERR]', sendErr?.message || sendErr)
+        }
+      }
+    } catch (err) {
+      console.error('[WELCOME_HANDLER_ERR]', err?.message || err)
     }
   })
 }
