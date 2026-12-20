@@ -1,0 +1,8002 @@
+{
+  "1": {
+    "id": 1,
+    "name": "Pakistani Meme #1",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_1.webp",
+    "url": ""
+  },
+  "2": {
+    "id": 2,
+    "name": "Pakistani Meme #2",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_2.webp",
+    "url": ""
+  },
+  "3": {
+    "id": 3,
+    "name": "Pakistani Meme #3",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_3.mp3",
+    "url": ""
+  },
+  "4": {
+    "id": 4,
+    "name": "Pakistani Meme #4",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_4.mp4",
+    "url": ""
+  },
+  "5": {
+    "id": 5,
+    "name": "Pakistani Meme #5",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_5.webp",
+    "url": ""
+  },
+  "6": {
+    "id": 6,
+    "name": "Pakistani Meme #6",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_6.webp",
+    "url": ""
+  },
+  "7": {
+    "id": 7,
+    "name": "Pakistani Meme #7",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_7.mp3",
+    "url": ""
+  },
+  "8": {
+    "id": 8,
+    "name": "Pakistani Meme #8",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_8.mp4",
+    "url": ""
+  },
+  "9": {
+    "id": 9,
+    "name": "Pakistani Meme #9",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_9.webp",
+    "url": ""
+  },
+  "10": {
+    "id": 10,
+    "name": "Pakistani Meme #10",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_10.webp",
+    "url": ""
+  },
+  "11": {
+    "id": 11,
+    "name": "Pakistani Meme #11",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_11.mp3",
+    "url": ""
+  },
+  "12": {
+    "id": 12,
+    "name": "Pakistani Meme #12",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_12.mp4",
+    "url": ""
+  },
+  "13": {
+    "id": 13,
+    "name": "Pakistani Meme #13",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_13.webp",
+    "url": ""
+  },
+  "14": {
+    "id": 14,
+    "name": "Pakistani Meme #14",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_14.webp",
+    "url": ""
+  },
+  "15": {
+    "id": 15,
+    "name": "Pakistani Meme #15",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_15.mp3",
+    "url": ""
+  },
+  "16": {
+    "id": 16,
+    "name": "Pakistani Meme #16",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_16.mp4",
+    "url": ""
+  },
+  "17": {
+    "id": 17,
+    "name": "Pakistani Meme #17",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_17.webp",
+    "url": ""
+  },
+  "18": {
+    "id": 18,
+    "name": "Pakistani Meme #18",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_18.webp",
+    "url": ""
+  },
+  "19": {
+    "id": 19,
+    "name": "Pakistani Meme #19",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_19.mp3",
+    "url": ""
+  },
+  "20": {
+    "id": 20,
+    "name": "Pakistani Meme #20",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_20.mp4",
+    "url": ""
+  },
+  "21": {
+    "id": 21,
+    "name": "Pakistani Meme #21",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_21.webp",
+    "url": ""
+  },
+  "22": {
+    "id": 22,
+    "name": "Pakistani Meme #22",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_22.webp",
+    "url": ""
+  },
+  "23": {
+    "id": 23,
+    "name": "Pakistani Meme #23",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_23.mp3",
+    "url": ""
+  },
+  "24": {
+    "id": 24,
+    "name": "Pakistani Meme #24",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_24.mp4",
+    "url": ""
+  },
+  "25": {
+    "id": 25,
+    "name": "Pakistani Meme #25",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_25.webp",
+    "url": ""
+  },
+  "26": {
+    "id": 26,
+    "name": "Pakistani Meme #26",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_26.webp",
+    "url": ""
+  },
+  "27": {
+    "id": 27,
+    "name": "Pakistani Meme #27",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_27.mp3",
+    "url": ""
+  },
+  "28": {
+    "id": 28,
+    "name": "Pakistani Meme #28",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_28.mp4",
+    "url": ""
+  },
+  "29": {
+    "id": 29,
+    "name": "Pakistani Meme #29",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_29.webp",
+    "url": ""
+  },
+  "30": {
+    "id": 30,
+    "name": "Pakistani Meme #30",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_30.webp",
+    "url": ""
+  },
+  "31": {
+    "id": 31,
+    "name": "Pakistani Meme #31",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_31.mp3",
+    "url": ""
+  },
+  "32": {
+    "id": 32,
+    "name": "Pakistani Meme #32",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_32.mp4",
+    "url": ""
+  },
+  "33": {
+    "id": 33,
+    "name": "Pakistani Meme #33",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_33.webp",
+    "url": ""
+  },
+  "34": {
+    "id": 34,
+    "name": "Pakistani Meme #34",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_34.webp",
+    "url": ""
+  },
+  "35": {
+    "id": 35,
+    "name": "Pakistani Meme #35",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_35.mp3",
+    "url": ""
+  },
+  "36": {
+    "id": 36,
+    "name": "Pakistani Meme #36",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_36.mp4",
+    "url": ""
+  },
+  "37": {
+    "id": 37,
+    "name": "Pakistani Meme #37",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_37.webp",
+    "url": ""
+  },
+  "38": {
+    "id": 38,
+    "name": "Pakistani Meme #38",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_38.webp",
+    "url": ""
+  },
+  "39": {
+    "id": 39,
+    "name": "Pakistani Meme #39",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_39.mp3",
+    "url": ""
+  },
+  "40": {
+    "id": 40,
+    "name": "Pakistani Meme #40",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_40.mp4",
+    "url": ""
+  },
+  "41": {
+    "id": 41,
+    "name": "Pakistani Meme #41",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_41.webp",
+    "url": ""
+  },
+  "42": {
+    "id": 42,
+    "name": "Pakistani Meme #42",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_42.webp",
+    "url": ""
+  },
+  "43": {
+    "id": 43,
+    "name": "Pakistani Meme #43",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_43.mp3",
+    "url": ""
+  },
+  "44": {
+    "id": 44,
+    "name": "Pakistani Meme #44",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_44.mp4",
+    "url": ""
+  },
+  "45": {
+    "id": 45,
+    "name": "Pakistani Meme #45",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_45.webp",
+    "url": ""
+  },
+  "46": {
+    "id": 46,
+    "name": "Pakistani Meme #46",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_46.webp",
+    "url": ""
+  },
+  "47": {
+    "id": 47,
+    "name": "Pakistani Meme #47",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_47.mp3",
+    "url": ""
+  },
+  "48": {
+    "id": 48,
+    "name": "Pakistani Meme #48",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_48.mp4",
+    "url": ""
+  },
+  "49": {
+    "id": 49,
+    "name": "Pakistani Meme #49",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_49.webp",
+    "url": ""
+  },
+  "50": {
+    "id": 50,
+    "name": "Pakistani Meme #50",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_50.webp",
+    "url": ""
+  },
+  "51": {
+    "id": 51,
+    "name": "Pakistani Meme #51",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_51.mp3",
+    "url": ""
+  },
+  "52": {
+    "id": 52,
+    "name": "Pakistani Meme #52",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_52.mp4",
+    "url": ""
+  },
+  "53": {
+    "id": 53,
+    "name": "Pakistani Meme #53",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_53.webp",
+    "url": ""
+  },
+  "54": {
+    "id": 54,
+    "name": "Pakistani Meme #54",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_54.webp",
+    "url": ""
+  },
+  "55": {
+    "id": 55,
+    "name": "Pakistani Meme #55",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_55.mp3",
+    "url": ""
+  },
+  "56": {
+    "id": 56,
+    "name": "Pakistani Meme #56",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_56.mp4",
+    "url": ""
+  },
+  "57": {
+    "id": 57,
+    "name": "Pakistani Meme #57",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_57.webp",
+    "url": ""
+  },
+  "58": {
+    "id": 58,
+    "name": "Pakistani Meme #58",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_58.webp",
+    "url": ""
+  },
+  "59": {
+    "id": 59,
+    "name": "Pakistani Meme #59",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_59.mp3",
+    "url": ""
+  },
+  "60": {
+    "id": 60,
+    "name": "Pakistani Meme #60",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_60.mp4",
+    "url": ""
+  },
+  "61": {
+    "id": 61,
+    "name": "Pakistani Meme #61",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_61.webp",
+    "url": ""
+  },
+  "62": {
+    "id": 62,
+    "name": "Pakistani Meme #62",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_62.webp",
+    "url": ""
+  },
+  "63": {
+    "id": 63,
+    "name": "Pakistani Meme #63",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_63.mp3",
+    "url": ""
+  },
+  "64": {
+    "id": 64,
+    "name": "Pakistani Meme #64",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_64.mp4",
+    "url": ""
+  },
+  "65": {
+    "id": 65,
+    "name": "Pakistani Meme #65",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_65.webp",
+    "url": ""
+  },
+  "66": {
+    "id": 66,
+    "name": "Pakistani Meme #66",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_66.webp",
+    "url": ""
+  },
+  "67": {
+    "id": 67,
+    "name": "Pakistani Meme #67",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_67.mp3",
+    "url": ""
+  },
+  "68": {
+    "id": 68,
+    "name": "Pakistani Meme #68",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_68.mp4",
+    "url": ""
+  },
+  "69": {
+    "id": 69,
+    "name": "Pakistani Meme #69",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_69.webp",
+    "url": ""
+  },
+  "70": {
+    "id": 70,
+    "name": "Pakistani Meme #70",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_70.webp",
+    "url": ""
+  },
+  "71": {
+    "id": 71,
+    "name": "Pakistani Meme #71",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_71.mp3",
+    "url": ""
+  },
+  "72": {
+    "id": 72,
+    "name": "Pakistani Meme #72",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_72.mp4",
+    "url": ""
+  },
+  "73": {
+    "id": 73,
+    "name": "Pakistani Meme #73",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_73.webp",
+    "url": ""
+  },
+  "74": {
+    "id": 74,
+    "name": "Pakistani Meme #74",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_74.webp",
+    "url": ""
+  },
+  "75": {
+    "id": 75,
+    "name": "Pakistani Meme #75",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_75.mp3",
+    "url": ""
+  },
+  "76": {
+    "id": 76,
+    "name": "Pakistani Meme #76",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_76.mp4",
+    "url": ""
+  },
+  "77": {
+    "id": 77,
+    "name": "Pakistani Meme #77",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_77.webp",
+    "url": ""
+  },
+  "78": {
+    "id": 78,
+    "name": "Pakistani Meme #78",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_78.webp",
+    "url": ""
+  },
+  "79": {
+    "id": 79,
+    "name": "Pakistani Meme #79",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_79.mp3",
+    "url": ""
+  },
+  "80": {
+    "id": 80,
+    "name": "Pakistani Meme #80",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_80.mp4",
+    "url": ""
+  },
+  "81": {
+    "id": 81,
+    "name": "Pakistani Meme #81",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_81.webp",
+    "url": ""
+  },
+  "82": {
+    "id": 82,
+    "name": "Pakistani Meme #82",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_82.webp",
+    "url": ""
+  },
+  "83": {
+    "id": 83,
+    "name": "Pakistani Meme #83",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_83.mp3",
+    "url": ""
+  },
+  "84": {
+    "id": 84,
+    "name": "Pakistani Meme #84",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_84.mp4",
+    "url": ""
+  },
+  "85": {
+    "id": 85,
+    "name": "Pakistani Meme #85",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_85.webp",
+    "url": ""
+  },
+  "86": {
+    "id": 86,
+    "name": "Pakistani Meme #86",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_86.webp",
+    "url": ""
+  },
+  "87": {
+    "id": 87,
+    "name": "Pakistani Meme #87",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_87.mp3",
+    "url": ""
+  },
+  "88": {
+    "id": 88,
+    "name": "Pakistani Meme #88",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_88.mp4",
+    "url": ""
+  },
+  "89": {
+    "id": 89,
+    "name": "Pakistani Meme #89",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_89.webp",
+    "url": ""
+  },
+  "90": {
+    "id": 90,
+    "name": "Pakistani Meme #90",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_90.webp",
+    "url": ""
+  },
+  "91": {
+    "id": 91,
+    "name": "Pakistani Meme #91",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_91.mp3",
+    "url": ""
+  },
+  "92": {
+    "id": 92,
+    "name": "Pakistani Meme #92",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_92.mp4",
+    "url": ""
+  },
+  "93": {
+    "id": 93,
+    "name": "Pakistani Meme #93",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_93.webp",
+    "url": ""
+  },
+  "94": {
+    "id": 94,
+    "name": "Pakistani Meme #94",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_94.webp",
+    "url": ""
+  },
+  "95": {
+    "id": 95,
+    "name": "Pakistani Meme #95",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_95.mp3",
+    "url": ""
+  },
+  "96": {
+    "id": 96,
+    "name": "Pakistani Meme #96",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_96.mp4",
+    "url": ""
+  },
+  "97": {
+    "id": 97,
+    "name": "Pakistani Meme #97",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_97.webp",
+    "url": ""
+  },
+  "98": {
+    "id": 98,
+    "name": "Pakistani Meme #98",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_98.webp",
+    "url": ""
+  },
+  "99": {
+    "id": 99,
+    "name": "Pakistani Meme #99",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_99.mp3",
+    "url": ""
+  },
+  "100": {
+    "id": 100,
+    "name": "Pakistani Meme #100",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_100.mp4",
+    "url": ""
+  },
+  "101": {
+    "id": 101,
+    "name": "Pakistani Meme #101",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_101.webp",
+    "url": ""
+  },
+  "102": {
+    "id": 102,
+    "name": "Pakistani Meme #102",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_102.webp",
+    "url": ""
+  },
+  "103": {
+    "id": 103,
+    "name": "Pakistani Meme #103",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_103.mp3",
+    "url": ""
+  },
+  "104": {
+    "id": 104,
+    "name": "Pakistani Meme #104",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_104.mp4",
+    "url": ""
+  },
+  "105": {
+    "id": 105,
+    "name": "Pakistani Meme #105",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_105.webp",
+    "url": ""
+  },
+  "106": {
+    "id": 106,
+    "name": "Pakistani Meme #106",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_106.webp",
+    "url": ""
+  },
+  "107": {
+    "id": 107,
+    "name": "Pakistani Meme #107",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_107.mp3",
+    "url": ""
+  },
+  "108": {
+    "id": 108,
+    "name": "Pakistani Meme #108",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_108.mp4",
+    "url": ""
+  },
+  "109": {
+    "id": 109,
+    "name": "Pakistani Meme #109",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_109.webp",
+    "url": ""
+  },
+  "110": {
+    "id": 110,
+    "name": "Pakistani Meme #110",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_110.webp",
+    "url": ""
+  },
+  "111": {
+    "id": 111,
+    "name": "Pakistani Meme #111",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_111.mp3",
+    "url": ""
+  },
+  "112": {
+    "id": 112,
+    "name": "Pakistani Meme #112",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_112.mp4",
+    "url": ""
+  },
+  "113": {
+    "id": 113,
+    "name": "Pakistani Meme #113",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_113.webp",
+    "url": ""
+  },
+  "114": {
+    "id": 114,
+    "name": "Pakistani Meme #114",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_114.webp",
+    "url": ""
+  },
+  "115": {
+    "id": 115,
+    "name": "Pakistani Meme #115",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_115.mp3",
+    "url": ""
+  },
+  "116": {
+    "id": 116,
+    "name": "Pakistani Meme #116",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_116.mp4",
+    "url": ""
+  },
+  "117": {
+    "id": 117,
+    "name": "Pakistani Meme #117",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_117.webp",
+    "url": ""
+  },
+  "118": {
+    "id": 118,
+    "name": "Pakistani Meme #118",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_118.webp",
+    "url": ""
+  },
+  "119": {
+    "id": 119,
+    "name": "Pakistani Meme #119",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_119.mp3",
+    "url": ""
+  },
+  "120": {
+    "id": 120,
+    "name": "Pakistani Meme #120",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_120.mp4",
+    "url": ""
+  },
+  "121": {
+    "id": 121,
+    "name": "Pakistani Meme #121",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_121.webp",
+    "url": ""
+  },
+  "122": {
+    "id": 122,
+    "name": "Pakistani Meme #122",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_122.webp",
+    "url": ""
+  },
+  "123": {
+    "id": 123,
+    "name": "Pakistani Meme #123",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_123.mp3",
+    "url": ""
+  },
+  "124": {
+    "id": 124,
+    "name": "Pakistani Meme #124",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_124.mp4",
+    "url": ""
+  },
+  "125": {
+    "id": 125,
+    "name": "Pakistani Meme #125",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_125.webp",
+    "url": ""
+  },
+  "126": {
+    "id": 126,
+    "name": "Pakistani Meme #126",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_126.webp",
+    "url": ""
+  },
+  "127": {
+    "id": 127,
+    "name": "Pakistani Meme #127",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_127.mp3",
+    "url": ""
+  },
+  "128": {
+    "id": 128,
+    "name": "Pakistani Meme #128",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_128.mp4",
+    "url": ""
+  },
+  "129": {
+    "id": 129,
+    "name": "Pakistani Meme #129",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_129.webp",
+    "url": ""
+  },
+  "130": {
+    "id": 130,
+    "name": "Pakistani Meme #130",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_130.webp",
+    "url": ""
+  },
+  "131": {
+    "id": 131,
+    "name": "Pakistani Meme #131",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_131.mp3",
+    "url": ""
+  },
+  "132": {
+    "id": 132,
+    "name": "Pakistani Meme #132",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_132.mp4",
+    "url": ""
+  },
+  "133": {
+    "id": 133,
+    "name": "Pakistani Meme #133",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_133.webp",
+    "url": ""
+  },
+  "134": {
+    "id": 134,
+    "name": "Pakistani Meme #134",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_134.webp",
+    "url": ""
+  },
+  "135": {
+    "id": 135,
+    "name": "Pakistani Meme #135",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_135.mp3",
+    "url": ""
+  },
+  "136": {
+    "id": 136,
+    "name": "Pakistani Meme #136",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_136.mp4",
+    "url": ""
+  },
+  "137": {
+    "id": 137,
+    "name": "Pakistani Meme #137",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_137.webp",
+    "url": ""
+  },
+  "138": {
+    "id": 138,
+    "name": "Pakistani Meme #138",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_138.webp",
+    "url": ""
+  },
+  "139": {
+    "id": 139,
+    "name": "Pakistani Meme #139",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_139.mp3",
+    "url": ""
+  },
+  "140": {
+    "id": 140,
+    "name": "Pakistani Meme #140",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_140.mp4",
+    "url": ""
+  },
+  "141": {
+    "id": 141,
+    "name": "Pakistani Meme #141",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_141.webp",
+    "url": ""
+  },
+  "142": {
+    "id": 142,
+    "name": "Pakistani Meme #142",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_142.webp",
+    "url": ""
+  },
+  "143": {
+    "id": 143,
+    "name": "Pakistani Meme #143",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_143.mp3",
+    "url": ""
+  },
+  "144": {
+    "id": 144,
+    "name": "Pakistani Meme #144",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_144.mp4",
+    "url": ""
+  },
+  "145": {
+    "id": 145,
+    "name": "Pakistani Meme #145",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_145.webp",
+    "url": ""
+  },
+  "146": {
+    "id": 146,
+    "name": "Pakistani Meme #146",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_146.webp",
+    "url": ""
+  },
+  "147": {
+    "id": 147,
+    "name": "Pakistani Meme #147",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_147.mp3",
+    "url": ""
+  },
+  "148": {
+    "id": 148,
+    "name": "Pakistani Meme #148",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_148.mp4",
+    "url": ""
+  },
+  "149": {
+    "id": 149,
+    "name": "Pakistani Meme #149",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_149.webp",
+    "url": ""
+  },
+  "150": {
+    "id": 150,
+    "name": "Pakistani Meme #150",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_150.webp",
+    "url": ""
+  },
+  "151": {
+    "id": 151,
+    "name": "Pakistani Meme #151",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_151.mp3",
+    "url": ""
+  },
+  "152": {
+    "id": 152,
+    "name": "Pakistani Meme #152",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_152.mp4",
+    "url": ""
+  },
+  "153": {
+    "id": 153,
+    "name": "Pakistani Meme #153",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_153.webp",
+    "url": ""
+  },
+  "154": {
+    "id": 154,
+    "name": "Pakistani Meme #154",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_154.webp",
+    "url": ""
+  },
+  "155": {
+    "id": 155,
+    "name": "Pakistani Meme #155",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_155.mp3",
+    "url": ""
+  },
+  "156": {
+    "id": 156,
+    "name": "Pakistani Meme #156",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_156.mp4",
+    "url": ""
+  },
+  "157": {
+    "id": 157,
+    "name": "Pakistani Meme #157",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_157.webp",
+    "url": ""
+  },
+  "158": {
+    "id": 158,
+    "name": "Pakistani Meme #158",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_158.webp",
+    "url": ""
+  },
+  "159": {
+    "id": 159,
+    "name": "Pakistani Meme #159",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_159.mp3",
+    "url": ""
+  },
+  "160": {
+    "id": 160,
+    "name": "Pakistani Meme #160",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_160.mp4",
+    "url": ""
+  },
+  "161": {
+    "id": 161,
+    "name": "Pakistani Meme #161",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_161.webp",
+    "url": ""
+  },
+  "162": {
+    "id": 162,
+    "name": "Pakistani Meme #162",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_162.webp",
+    "url": ""
+  },
+  "163": {
+    "id": 163,
+    "name": "Pakistani Meme #163",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_163.mp3",
+    "url": ""
+  },
+  "164": {
+    "id": 164,
+    "name": "Pakistani Meme #164",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_164.mp4",
+    "url": ""
+  },
+  "165": {
+    "id": 165,
+    "name": "Pakistani Meme #165",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_165.webp",
+    "url": ""
+  },
+  "166": {
+    "id": 166,
+    "name": "Pakistani Meme #166",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_166.webp",
+    "url": ""
+  },
+  "167": {
+    "id": 167,
+    "name": "Pakistani Meme #167",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_167.mp3",
+    "url": ""
+  },
+  "168": {
+    "id": 168,
+    "name": "Pakistani Meme #168",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_168.mp4",
+    "url": ""
+  },
+  "169": {
+    "id": 169,
+    "name": "Pakistani Meme #169",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_169.webp",
+    "url": ""
+  },
+  "170": {
+    "id": 170,
+    "name": "Pakistani Meme #170",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_170.webp",
+    "url": ""
+  },
+  "171": {
+    "id": 171,
+    "name": "Pakistani Meme #171",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_171.mp3",
+    "url": ""
+  },
+  "172": {
+    "id": 172,
+    "name": "Pakistani Meme #172",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_172.mp4",
+    "url": ""
+  },
+  "173": {
+    "id": 173,
+    "name": "Pakistani Meme #173",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_173.webp",
+    "url": ""
+  },
+  "174": {
+    "id": 174,
+    "name": "Pakistani Meme #174",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_174.webp",
+    "url": ""
+  },
+  "175": {
+    "id": 175,
+    "name": "Pakistani Meme #175",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_175.mp3",
+    "url": ""
+  },
+  "176": {
+    "id": 176,
+    "name": "Pakistani Meme #176",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_176.mp4",
+    "url": ""
+  },
+  "177": {
+    "id": 177,
+    "name": "Pakistani Meme #177",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_177.webp",
+    "url": ""
+  },
+  "178": {
+    "id": 178,
+    "name": "Pakistani Meme #178",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_178.webp",
+    "url": ""
+  },
+  "179": {
+    "id": 179,
+    "name": "Pakistani Meme #179",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_179.mp3",
+    "url": ""
+  },
+  "180": {
+    "id": 180,
+    "name": "Pakistani Meme #180",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_180.mp4",
+    "url": ""
+  },
+  "181": {
+    "id": 181,
+    "name": "Pakistani Meme #181",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_181.webp",
+    "url": ""
+  },
+  "182": {
+    "id": 182,
+    "name": "Pakistani Meme #182",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_182.webp",
+    "url": ""
+  },
+  "183": {
+    "id": 183,
+    "name": "Pakistani Meme #183",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_183.mp3",
+    "url": ""
+  },
+  "184": {
+    "id": 184,
+    "name": "Pakistani Meme #184",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_184.mp4",
+    "url": ""
+  },
+  "185": {
+    "id": 185,
+    "name": "Pakistani Meme #185",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_185.webp",
+    "url": ""
+  },
+  "186": {
+    "id": 186,
+    "name": "Pakistani Meme #186",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_186.webp",
+    "url": ""
+  },
+  "187": {
+    "id": 187,
+    "name": "Pakistani Meme #187",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_187.mp3",
+    "url": ""
+  },
+  "188": {
+    "id": 188,
+    "name": "Pakistani Meme #188",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_188.mp4",
+    "url": ""
+  },
+  "189": {
+    "id": 189,
+    "name": "Pakistani Meme #189",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_189.webp",
+    "url": ""
+  },
+  "190": {
+    "id": 190,
+    "name": "Pakistani Meme #190",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_190.webp",
+    "url": ""
+  },
+  "191": {
+    "id": 191,
+    "name": "Pakistani Meme #191",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_191.mp3",
+    "url": ""
+  },
+  "192": {
+    "id": 192,
+    "name": "Pakistani Meme #192",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_192.mp4",
+    "url": ""
+  },
+  "193": {
+    "id": 193,
+    "name": "Pakistani Meme #193",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_193.webp",
+    "url": ""
+  },
+  "194": {
+    "id": 194,
+    "name": "Pakistani Meme #194",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_194.webp",
+    "url": ""
+  },
+  "195": {
+    "id": 195,
+    "name": "Pakistani Meme #195",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_195.mp3",
+    "url": ""
+  },
+  "196": {
+    "id": 196,
+    "name": "Pakistani Meme #196",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_196.mp4",
+    "url": ""
+  },
+  "197": {
+    "id": 197,
+    "name": "Pakistani Meme #197",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_197.webp",
+    "url": ""
+  },
+  "198": {
+    "id": 198,
+    "name": "Pakistani Meme #198",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_198.webp",
+    "url": ""
+  },
+  "199": {
+    "id": 199,
+    "name": "Pakistani Meme #199",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_199.mp3",
+    "url": ""
+  },
+  "200": {
+    "id": 200,
+    "name": "Pakistani Meme #200",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_200.mp4",
+    "url": ""
+  },
+  "201": {
+    "id": 201,
+    "name": "Pakistani Meme #201",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_201.webp",
+    "url": ""
+  },
+  "202": {
+    "id": 202,
+    "name": "Pakistani Meme #202",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_202.webp",
+    "url": ""
+  },
+  "203": {
+    "id": 203,
+    "name": "Pakistani Meme #203",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_203.mp3",
+    "url": ""
+  },
+  "204": {
+    "id": 204,
+    "name": "Pakistani Meme #204",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_204.mp4",
+    "url": ""
+  },
+  "205": {
+    "id": 205,
+    "name": "Pakistani Meme #205",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_205.webp",
+    "url": ""
+  },
+  "206": {
+    "id": 206,
+    "name": "Pakistani Meme #206",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_206.webp",
+    "url": ""
+  },
+  "207": {
+    "id": 207,
+    "name": "Pakistani Meme #207",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_207.mp3",
+    "url": ""
+  },
+  "208": {
+    "id": 208,
+    "name": "Pakistani Meme #208",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_208.mp4",
+    "url": ""
+  },
+  "209": {
+    "id": 209,
+    "name": "Pakistani Meme #209",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_209.webp",
+    "url": ""
+  },
+  "210": {
+    "id": 210,
+    "name": "Pakistani Meme #210",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_210.webp",
+    "url": ""
+  },
+  "211": {
+    "id": 211,
+    "name": "Pakistani Meme #211",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_211.mp3",
+    "url": ""
+  },
+  "212": {
+    "id": 212,
+    "name": "Pakistani Meme #212",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_212.mp4",
+    "url": ""
+  },
+  "213": {
+    "id": 213,
+    "name": "Pakistani Meme #213",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_213.webp",
+    "url": ""
+  },
+  "214": {
+    "id": 214,
+    "name": "Pakistani Meme #214",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_214.webp",
+    "url": ""
+  },
+  "215": {
+    "id": 215,
+    "name": "Pakistani Meme #215",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_215.mp3",
+    "url": ""
+  },
+  "216": {
+    "id": 216,
+    "name": "Pakistani Meme #216",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_216.mp4",
+    "url": ""
+  },
+  "217": {
+    "id": 217,
+    "name": "Pakistani Meme #217",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_217.webp",
+    "url": ""
+  },
+  "218": {
+    "id": 218,
+    "name": "Pakistani Meme #218",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_218.webp",
+    "url": ""
+  },
+  "219": {
+    "id": 219,
+    "name": "Pakistani Meme #219",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_219.mp3",
+    "url": ""
+  },
+  "220": {
+    "id": 220,
+    "name": "Pakistani Meme #220",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_220.mp4",
+    "url": ""
+  },
+  "221": {
+    "id": 221,
+    "name": "Pakistani Meme #221",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_221.webp",
+    "url": ""
+  },
+  "222": {
+    "id": 222,
+    "name": "Pakistani Meme #222",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_222.webp",
+    "url": ""
+  },
+  "223": {
+    "id": 223,
+    "name": "Pakistani Meme #223",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_223.mp3",
+    "url": ""
+  },
+  "224": {
+    "id": 224,
+    "name": "Pakistani Meme #224",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_224.mp4",
+    "url": ""
+  },
+  "225": {
+    "id": 225,
+    "name": "Pakistani Meme #225",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_225.webp",
+    "url": ""
+  },
+  "226": {
+    "id": 226,
+    "name": "Pakistani Meme #226",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_226.webp",
+    "url": ""
+  },
+  "227": {
+    "id": 227,
+    "name": "Pakistani Meme #227",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_227.mp3",
+    "url": ""
+  },
+  "228": {
+    "id": 228,
+    "name": "Pakistani Meme #228",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_228.mp4",
+    "url": ""
+  },
+  "229": {
+    "id": 229,
+    "name": "Pakistani Meme #229",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_229.webp",
+    "url": ""
+  },
+  "230": {
+    "id": 230,
+    "name": "Pakistani Meme #230",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_230.webp",
+    "url": ""
+  },
+  "231": {
+    "id": 231,
+    "name": "Pakistani Meme #231",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_231.mp3",
+    "url": ""
+  },
+  "232": {
+    "id": 232,
+    "name": "Pakistani Meme #232",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_232.mp4",
+    "url": ""
+  },
+  "233": {
+    "id": 233,
+    "name": "Pakistani Meme #233",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_233.webp",
+    "url": ""
+  },
+  "234": {
+    "id": 234,
+    "name": "Pakistani Meme #234",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_234.webp",
+    "url": ""
+  },
+  "235": {
+    "id": 235,
+    "name": "Pakistani Meme #235",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_235.mp3",
+    "url": ""
+  },
+  "236": {
+    "id": 236,
+    "name": "Pakistani Meme #236",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_236.mp4",
+    "url": ""
+  },
+  "237": {
+    "id": 237,
+    "name": "Pakistani Meme #237",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_237.webp",
+    "url": ""
+  },
+  "238": {
+    "id": 238,
+    "name": "Pakistani Meme #238",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_238.webp",
+    "url": ""
+  },
+  "239": {
+    "id": 239,
+    "name": "Pakistani Meme #239",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_239.mp3",
+    "url": ""
+  },
+  "240": {
+    "id": 240,
+    "name": "Pakistani Meme #240",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_240.mp4",
+    "url": ""
+  },
+  "241": {
+    "id": 241,
+    "name": "Pakistani Meme #241",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_241.webp",
+    "url": ""
+  },
+  "242": {
+    "id": 242,
+    "name": "Pakistani Meme #242",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_242.webp",
+    "url": ""
+  },
+  "243": {
+    "id": 243,
+    "name": "Pakistani Meme #243",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_243.mp3",
+    "url": ""
+  },
+  "244": {
+    "id": 244,
+    "name": "Pakistani Meme #244",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_244.mp4",
+    "url": ""
+  },
+  "245": {
+    "id": 245,
+    "name": "Pakistani Meme #245",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_245.webp",
+    "url": ""
+  },
+  "246": {
+    "id": 246,
+    "name": "Pakistani Meme #246",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_246.webp",
+    "url": ""
+  },
+  "247": {
+    "id": 247,
+    "name": "Pakistani Meme #247",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_247.mp3",
+    "url": ""
+  },
+  "248": {
+    "id": 248,
+    "name": "Pakistani Meme #248",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_248.mp4",
+    "url": ""
+  },
+  "249": {
+    "id": 249,
+    "name": "Pakistani Meme #249",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_249.webp",
+    "url": ""
+  },
+  "250": {
+    "id": 250,
+    "name": "Pakistani Meme #250",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_250.webp",
+    "url": ""
+  },
+  "251": {
+    "id": 251,
+    "name": "Pakistani Meme #251",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_251.mp3",
+    "url": ""
+  },
+  "252": {
+    "id": 252,
+    "name": "Pakistani Meme #252",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_252.mp4",
+    "url": ""
+  },
+  "253": {
+    "id": 253,
+    "name": "Pakistani Meme #253",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_253.webp",
+    "url": ""
+  },
+  "254": {
+    "id": 254,
+    "name": "Pakistani Meme #254",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_254.webp",
+    "url": ""
+  },
+  "255": {
+    "id": 255,
+    "name": "Pakistani Meme #255",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_255.mp3",
+    "url": ""
+  },
+  "256": {
+    "id": 256,
+    "name": "Pakistani Meme #256",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_256.mp4",
+    "url": ""
+  },
+  "257": {
+    "id": 257,
+    "name": "Pakistani Meme #257",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_257.webp",
+    "url": ""
+  },
+  "258": {
+    "id": 258,
+    "name": "Pakistani Meme #258",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_258.webp",
+    "url": ""
+  },
+  "259": {
+    "id": 259,
+    "name": "Pakistani Meme #259",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_259.mp3",
+    "url": ""
+  },
+  "260": {
+    "id": 260,
+    "name": "Pakistani Meme #260",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_260.mp4",
+    "url": ""
+  },
+  "261": {
+    "id": 261,
+    "name": "Pakistani Meme #261",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_261.webp",
+    "url": ""
+  },
+  "262": {
+    "id": 262,
+    "name": "Pakistani Meme #262",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_262.webp",
+    "url": ""
+  },
+  "263": {
+    "id": 263,
+    "name": "Pakistani Meme #263",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_263.mp3",
+    "url": ""
+  },
+  "264": {
+    "id": 264,
+    "name": "Pakistani Meme #264",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_264.mp4",
+    "url": ""
+  },
+  "265": {
+    "id": 265,
+    "name": "Pakistani Meme #265",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_265.webp",
+    "url": ""
+  },
+  "266": {
+    "id": 266,
+    "name": "Pakistani Meme #266",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_266.webp",
+    "url": ""
+  },
+  "267": {
+    "id": 267,
+    "name": "Pakistani Meme #267",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_267.mp3",
+    "url": ""
+  },
+  "268": {
+    "id": 268,
+    "name": "Pakistani Meme #268",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_268.mp4",
+    "url": ""
+  },
+  "269": {
+    "id": 269,
+    "name": "Pakistani Meme #269",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_269.webp",
+    "url": ""
+  },
+  "270": {
+    "id": 270,
+    "name": "Pakistani Meme #270",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_270.webp",
+    "url": ""
+  },
+  "271": {
+    "id": 271,
+    "name": "Pakistani Meme #271",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_271.mp3",
+    "url": ""
+  },
+  "272": {
+    "id": 272,
+    "name": "Pakistani Meme #272",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_272.mp4",
+    "url": ""
+  },
+  "273": {
+    "id": 273,
+    "name": "Pakistani Meme #273",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_273.webp",
+    "url": ""
+  },
+  "274": {
+    "id": 274,
+    "name": "Pakistani Meme #274",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_274.webp",
+    "url": ""
+  },
+  "275": {
+    "id": 275,
+    "name": "Pakistani Meme #275",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_275.mp3",
+    "url": ""
+  },
+  "276": {
+    "id": 276,
+    "name": "Pakistani Meme #276",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_276.mp4",
+    "url": ""
+  },
+  "277": {
+    "id": 277,
+    "name": "Pakistani Meme #277",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_277.webp",
+    "url": ""
+  },
+  "278": {
+    "id": 278,
+    "name": "Pakistani Meme #278",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_278.webp",
+    "url": ""
+  },
+  "279": {
+    "id": 279,
+    "name": "Pakistani Meme #279",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_279.mp3",
+    "url": ""
+  },
+  "280": {
+    "id": 280,
+    "name": "Pakistani Meme #280",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_280.mp4",
+    "url": ""
+  },
+  "281": {
+    "id": 281,
+    "name": "Pakistani Meme #281",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_281.webp",
+    "url": ""
+  },
+  "282": {
+    "id": 282,
+    "name": "Pakistani Meme #282",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_282.webp",
+    "url": ""
+  },
+  "283": {
+    "id": 283,
+    "name": "Pakistani Meme #283",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_283.mp3",
+    "url": ""
+  },
+  "284": {
+    "id": 284,
+    "name": "Pakistani Meme #284",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_284.mp4",
+    "url": ""
+  },
+  "285": {
+    "id": 285,
+    "name": "Pakistani Meme #285",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_285.webp",
+    "url": ""
+  },
+  "286": {
+    "id": 286,
+    "name": "Pakistani Meme #286",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_286.webp",
+    "url": ""
+  },
+  "287": {
+    "id": 287,
+    "name": "Pakistani Meme #287",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_287.mp3",
+    "url": ""
+  },
+  "288": {
+    "id": 288,
+    "name": "Pakistani Meme #288",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_288.mp4",
+    "url": ""
+  },
+  "289": {
+    "id": 289,
+    "name": "Pakistani Meme #289",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_289.webp",
+    "url": ""
+  },
+  "290": {
+    "id": 290,
+    "name": "Pakistani Meme #290",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_290.webp",
+    "url": ""
+  },
+  "291": {
+    "id": 291,
+    "name": "Pakistani Meme #291",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_291.mp3",
+    "url": ""
+  },
+  "292": {
+    "id": 292,
+    "name": "Pakistani Meme #292",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_292.mp4",
+    "url": ""
+  },
+  "293": {
+    "id": 293,
+    "name": "Pakistani Meme #293",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_293.webp",
+    "url": ""
+  },
+  "294": {
+    "id": 294,
+    "name": "Pakistani Meme #294",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_294.webp",
+    "url": ""
+  },
+  "295": {
+    "id": 295,
+    "name": "Pakistani Meme #295",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_295.mp3",
+    "url": ""
+  },
+  "296": {
+    "id": 296,
+    "name": "Pakistani Meme #296",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_296.mp4",
+    "url": ""
+  },
+  "297": {
+    "id": 297,
+    "name": "Pakistani Meme #297",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_297.webp",
+    "url": ""
+  },
+  "298": {
+    "id": 298,
+    "name": "Pakistani Meme #298",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_298.webp",
+    "url": ""
+  },
+  "299": {
+    "id": 299,
+    "name": "Pakistani Meme #299",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_299.mp3",
+    "url": ""
+  },
+  "300": {
+    "id": 300,
+    "name": "Pakistani Meme #300",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_300.mp4",
+    "url": ""
+  },
+  "301": {
+    "id": 301,
+    "name": "Pakistani Meme #301",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_301.webp",
+    "url": ""
+  },
+  "302": {
+    "id": 302,
+    "name": "Pakistani Meme #302",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_302.webp",
+    "url": ""
+  },
+  "303": {
+    "id": 303,
+    "name": "Pakistani Meme #303",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_303.mp3",
+    "url": ""
+  },
+  "304": {
+    "id": 304,
+    "name": "Pakistani Meme #304",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_304.mp4",
+    "url": ""
+  },
+  "305": {
+    "id": 305,
+    "name": "Pakistani Meme #305",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_305.webp",
+    "url": ""
+  },
+  "306": {
+    "id": 306,
+    "name": "Pakistani Meme #306",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_306.webp",
+    "url": ""
+  },
+  "307": {
+    "id": 307,
+    "name": "Pakistani Meme #307",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_307.mp3",
+    "url": ""
+  },
+  "308": {
+    "id": 308,
+    "name": "Pakistani Meme #308",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_308.mp4",
+    "url": ""
+  },
+  "309": {
+    "id": 309,
+    "name": "Pakistani Meme #309",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_309.webp",
+    "url": ""
+  },
+  "310": {
+    "id": 310,
+    "name": "Pakistani Meme #310",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_310.webp",
+    "url": ""
+  },
+  "311": {
+    "id": 311,
+    "name": "Pakistani Meme #311",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_311.mp3",
+    "url": ""
+  },
+  "312": {
+    "id": 312,
+    "name": "Pakistani Meme #312",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_312.mp4",
+    "url": ""
+  },
+  "313": {
+    "id": 313,
+    "name": "Pakistani Meme #313",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_313.webp",
+    "url": ""
+  },
+  "314": {
+    "id": 314,
+    "name": "Pakistani Meme #314",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_314.webp",
+    "url": ""
+  },
+  "315": {
+    "id": 315,
+    "name": "Pakistani Meme #315",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_315.mp3",
+    "url": ""
+  },
+  "316": {
+    "id": 316,
+    "name": "Pakistani Meme #316",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_316.mp4",
+    "url": ""
+  },
+  "317": {
+    "id": 317,
+    "name": "Pakistani Meme #317",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_317.webp",
+    "url": ""
+  },
+  "318": {
+    "id": 318,
+    "name": "Pakistani Meme #318",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_318.webp",
+    "url": ""
+  },
+  "319": {
+    "id": 319,
+    "name": "Pakistani Meme #319",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_319.mp3",
+    "url": ""
+  },
+  "320": {
+    "id": 320,
+    "name": "Pakistani Meme #320",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_320.mp4",
+    "url": ""
+  },
+  "321": {
+    "id": 321,
+    "name": "Pakistani Meme #321",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_321.webp",
+    "url": ""
+  },
+  "322": {
+    "id": 322,
+    "name": "Pakistani Meme #322",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_322.webp",
+    "url": ""
+  },
+  "323": {
+    "id": 323,
+    "name": "Pakistani Meme #323",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_323.mp3",
+    "url": ""
+  },
+  "324": {
+    "id": 324,
+    "name": "Pakistani Meme #324",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_324.mp4",
+    "url": ""
+  },
+  "325": {
+    "id": 325,
+    "name": "Pakistani Meme #325",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_325.webp",
+    "url": ""
+  },
+  "326": {
+    "id": 326,
+    "name": "Pakistani Meme #326",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_326.webp",
+    "url": ""
+  },
+  "327": {
+    "id": 327,
+    "name": "Pakistani Meme #327",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_327.mp3",
+    "url": ""
+  },
+  "328": {
+    "id": 328,
+    "name": "Pakistani Meme #328",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_328.mp4",
+    "url": ""
+  },
+  "329": {
+    "id": 329,
+    "name": "Pakistani Meme #329",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_329.webp",
+    "url": ""
+  },
+  "330": {
+    "id": 330,
+    "name": "Pakistani Meme #330",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_330.webp",
+    "url": ""
+  },
+  "331": {
+    "id": 331,
+    "name": "Pakistani Meme #331",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_331.mp3",
+    "url": ""
+  },
+  "332": {
+    "id": 332,
+    "name": "Pakistani Meme #332",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_332.mp4",
+    "url": ""
+  },
+  "333": {
+    "id": 333,
+    "name": "Pakistani Meme #333",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_333.webp",
+    "url": ""
+  },
+  "334": {
+    "id": 334,
+    "name": "Pakistani Meme #334",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_334.webp",
+    "url": ""
+  },
+  "335": {
+    "id": 335,
+    "name": "Pakistani Meme #335",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_335.mp3",
+    "url": ""
+  },
+  "336": {
+    "id": 336,
+    "name": "Pakistani Meme #336",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_336.mp4",
+    "url": ""
+  },
+  "337": {
+    "id": 337,
+    "name": "Pakistani Meme #337",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_337.webp",
+    "url": ""
+  },
+  "338": {
+    "id": 338,
+    "name": "Pakistani Meme #338",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_338.webp",
+    "url": ""
+  },
+  "339": {
+    "id": 339,
+    "name": "Pakistani Meme #339",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_339.mp3",
+    "url": ""
+  },
+  "340": {
+    "id": 340,
+    "name": "Pakistani Meme #340",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_340.mp4",
+    "url": ""
+  },
+  "341": {
+    "id": 341,
+    "name": "Pakistani Meme #341",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_341.webp",
+    "url": ""
+  },
+  "342": {
+    "id": 342,
+    "name": "Pakistani Meme #342",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_342.webp",
+    "url": ""
+  },
+  "343": {
+    "id": 343,
+    "name": "Pakistani Meme #343",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_343.mp3",
+    "url": ""
+  },
+  "344": {
+    "id": 344,
+    "name": "Pakistani Meme #344",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_344.mp4",
+    "url": ""
+  },
+  "345": {
+    "id": 345,
+    "name": "Pakistani Meme #345",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_345.webp",
+    "url": ""
+  },
+  "346": {
+    "id": 346,
+    "name": "Pakistani Meme #346",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_346.webp",
+    "url": ""
+  },
+  "347": {
+    "id": 347,
+    "name": "Pakistani Meme #347",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_347.mp3",
+    "url": ""
+  },
+  "348": {
+    "id": 348,
+    "name": "Pakistani Meme #348",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_348.mp4",
+    "url": ""
+  },
+  "349": {
+    "id": 349,
+    "name": "Pakistani Meme #349",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_349.webp",
+    "url": ""
+  },
+  "350": {
+    "id": 350,
+    "name": "Pakistani Meme #350",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_350.webp",
+    "url": ""
+  },
+  "351": {
+    "id": 351,
+    "name": "Pakistani Meme #351",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_351.mp3",
+    "url": ""
+  },
+  "352": {
+    "id": 352,
+    "name": "Pakistani Meme #352",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_352.mp4",
+    "url": ""
+  },
+  "353": {
+    "id": 353,
+    "name": "Pakistani Meme #353",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_353.webp",
+    "url": ""
+  },
+  "354": {
+    "id": 354,
+    "name": "Pakistani Meme #354",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_354.webp",
+    "url": ""
+  },
+  "355": {
+    "id": 355,
+    "name": "Pakistani Meme #355",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_355.mp3",
+    "url": ""
+  },
+  "356": {
+    "id": 356,
+    "name": "Pakistani Meme #356",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_356.mp4",
+    "url": ""
+  },
+  "357": {
+    "id": 357,
+    "name": "Pakistani Meme #357",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_357.webp",
+    "url": ""
+  },
+  "358": {
+    "id": 358,
+    "name": "Pakistani Meme #358",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_358.webp",
+    "url": ""
+  },
+  "359": {
+    "id": 359,
+    "name": "Pakistani Meme #359",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_359.mp3",
+    "url": ""
+  },
+  "360": {
+    "id": 360,
+    "name": "Pakistani Meme #360",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_360.mp4",
+    "url": ""
+  },
+  "361": {
+    "id": 361,
+    "name": "Pakistani Meme #361",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_361.webp",
+    "url": ""
+  },
+  "362": {
+    "id": 362,
+    "name": "Pakistani Meme #362",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_362.webp",
+    "url": ""
+  },
+  "363": {
+    "id": 363,
+    "name": "Pakistani Meme #363",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_363.mp3",
+    "url": ""
+  },
+  "364": {
+    "id": 364,
+    "name": "Pakistani Meme #364",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_364.mp4",
+    "url": ""
+  },
+  "365": {
+    "id": 365,
+    "name": "Pakistani Meme #365",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_365.webp",
+    "url": ""
+  },
+  "366": {
+    "id": 366,
+    "name": "Pakistani Meme #366",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_366.webp",
+    "url": ""
+  },
+  "367": {
+    "id": 367,
+    "name": "Pakistani Meme #367",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_367.mp3",
+    "url": ""
+  },
+  "368": {
+    "id": 368,
+    "name": "Pakistani Meme #368",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_368.mp4",
+    "url": ""
+  },
+  "369": {
+    "id": 369,
+    "name": "Pakistani Meme #369",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_369.webp",
+    "url": ""
+  },
+  "370": {
+    "id": 370,
+    "name": "Pakistani Meme #370",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_370.webp",
+    "url": ""
+  },
+  "371": {
+    "id": 371,
+    "name": "Pakistani Meme #371",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_371.mp3",
+    "url": ""
+  },
+  "372": {
+    "id": 372,
+    "name": "Pakistani Meme #372",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_372.mp4",
+    "url": ""
+  },
+  "373": {
+    "id": 373,
+    "name": "Pakistani Meme #373",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_373.webp",
+    "url": ""
+  },
+  "374": {
+    "id": 374,
+    "name": "Pakistani Meme #374",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_374.webp",
+    "url": ""
+  },
+  "375": {
+    "id": 375,
+    "name": "Pakistani Meme #375",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_375.mp3",
+    "url": ""
+  },
+  "376": {
+    "id": 376,
+    "name": "Pakistani Meme #376",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_376.mp4",
+    "url": ""
+  },
+  "377": {
+    "id": 377,
+    "name": "Pakistani Meme #377",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_377.webp",
+    "url": ""
+  },
+  "378": {
+    "id": 378,
+    "name": "Pakistani Meme #378",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_378.webp",
+    "url": ""
+  },
+  "379": {
+    "id": 379,
+    "name": "Pakistani Meme #379",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_379.mp3",
+    "url": ""
+  },
+  "380": {
+    "id": 380,
+    "name": "Pakistani Meme #380",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_380.mp4",
+    "url": ""
+  },
+  "381": {
+    "id": 381,
+    "name": "Pakistani Meme #381",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_381.webp",
+    "url": ""
+  },
+  "382": {
+    "id": 382,
+    "name": "Pakistani Meme #382",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_382.webp",
+    "url": ""
+  },
+  "383": {
+    "id": 383,
+    "name": "Pakistani Meme #383",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_383.mp3",
+    "url": ""
+  },
+  "384": {
+    "id": 384,
+    "name": "Pakistani Meme #384",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_384.mp4",
+    "url": ""
+  },
+  "385": {
+    "id": 385,
+    "name": "Pakistani Meme #385",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_385.webp",
+    "url": ""
+  },
+  "386": {
+    "id": 386,
+    "name": "Pakistani Meme #386",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_386.webp",
+    "url": ""
+  },
+  "387": {
+    "id": 387,
+    "name": "Pakistani Meme #387",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_387.mp3",
+    "url": ""
+  },
+  "388": {
+    "id": 388,
+    "name": "Pakistani Meme #388",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_388.mp4",
+    "url": ""
+  },
+  "389": {
+    "id": 389,
+    "name": "Pakistani Meme #389",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_389.webp",
+    "url": ""
+  },
+  "390": {
+    "id": 390,
+    "name": "Pakistani Meme #390",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_390.webp",
+    "url": ""
+  },
+  "391": {
+    "id": 391,
+    "name": "Pakistani Meme #391",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_391.mp3",
+    "url": ""
+  },
+  "392": {
+    "id": 392,
+    "name": "Pakistani Meme #392",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_392.mp4",
+    "url": ""
+  },
+  "393": {
+    "id": 393,
+    "name": "Pakistani Meme #393",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_393.webp",
+    "url": ""
+  },
+  "394": {
+    "id": 394,
+    "name": "Pakistani Meme #394",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_394.webp",
+    "url": ""
+  },
+  "395": {
+    "id": 395,
+    "name": "Pakistani Meme #395",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_395.mp3",
+    "url": ""
+  },
+  "396": {
+    "id": 396,
+    "name": "Pakistani Meme #396",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_396.mp4",
+    "url": ""
+  },
+  "397": {
+    "id": 397,
+    "name": "Pakistani Meme #397",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_397.webp",
+    "url": ""
+  },
+  "398": {
+    "id": 398,
+    "name": "Pakistani Meme #398",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_398.webp",
+    "url": ""
+  },
+  "399": {
+    "id": 399,
+    "name": "Pakistani Meme #399",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_399.mp3",
+    "url": ""
+  },
+  "400": {
+    "id": 400,
+    "name": "Pakistani Meme #400",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_400.mp4",
+    "url": ""
+  },
+  "401": {
+    "id": 401,
+    "name": "Pakistani Meme #401",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_401.webp",
+    "url": ""
+  },
+  "402": {
+    "id": 402,
+    "name": "Pakistani Meme #402",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_402.webp",
+    "url": ""
+  },
+  "403": {
+    "id": 403,
+    "name": "Pakistani Meme #403",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_403.mp3",
+    "url": ""
+  },
+  "404": {
+    "id": 404,
+    "name": "Pakistani Meme #404",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_404.mp4",
+    "url": ""
+  },
+  "405": {
+    "id": 405,
+    "name": "Pakistani Meme #405",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_405.webp",
+    "url": ""
+  },
+  "406": {
+    "id": 406,
+    "name": "Pakistani Meme #406",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_406.webp",
+    "url": ""
+  },
+  "407": {
+    "id": 407,
+    "name": "Pakistani Meme #407",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_407.mp3",
+    "url": ""
+  },
+  "408": {
+    "id": 408,
+    "name": "Pakistani Meme #408",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_408.mp4",
+    "url": ""
+  },
+  "409": {
+    "id": 409,
+    "name": "Pakistani Meme #409",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_409.webp",
+    "url": ""
+  },
+  "410": {
+    "id": 410,
+    "name": "Pakistani Meme #410",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_410.webp",
+    "url": ""
+  },
+  "411": {
+    "id": 411,
+    "name": "Pakistani Meme #411",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_411.mp3",
+    "url": ""
+  },
+  "412": {
+    "id": 412,
+    "name": "Pakistani Meme #412",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_412.mp4",
+    "url": ""
+  },
+  "413": {
+    "id": 413,
+    "name": "Pakistani Meme #413",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_413.webp",
+    "url": ""
+  },
+  "414": {
+    "id": 414,
+    "name": "Pakistani Meme #414",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_414.webp",
+    "url": ""
+  },
+  "415": {
+    "id": 415,
+    "name": "Pakistani Meme #415",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_415.mp3",
+    "url": ""
+  },
+  "416": {
+    "id": 416,
+    "name": "Pakistani Meme #416",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_416.mp4",
+    "url": ""
+  },
+  "417": {
+    "id": 417,
+    "name": "Pakistani Meme #417",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_417.webp",
+    "url": ""
+  },
+  "418": {
+    "id": 418,
+    "name": "Pakistani Meme #418",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_418.webp",
+    "url": ""
+  },
+  "419": {
+    "id": 419,
+    "name": "Pakistani Meme #419",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_419.mp3",
+    "url": ""
+  },
+  "420": {
+    "id": 420,
+    "name": "Pakistani Meme #420",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_420.mp4",
+    "url": ""
+  },
+  "421": {
+    "id": 421,
+    "name": "Pakistani Meme #421",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_421.webp",
+    "url": ""
+  },
+  "422": {
+    "id": 422,
+    "name": "Pakistani Meme #422",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_422.webp",
+    "url": ""
+  },
+  "423": {
+    "id": 423,
+    "name": "Pakistani Meme #423",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_423.mp3",
+    "url": ""
+  },
+  "424": {
+    "id": 424,
+    "name": "Pakistani Meme #424",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_424.mp4",
+    "url": ""
+  },
+  "425": {
+    "id": 425,
+    "name": "Pakistani Meme #425",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_425.webp",
+    "url": ""
+  },
+  "426": {
+    "id": 426,
+    "name": "Pakistani Meme #426",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_426.webp",
+    "url": ""
+  },
+  "427": {
+    "id": 427,
+    "name": "Pakistani Meme #427",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_427.mp3",
+    "url": ""
+  },
+  "428": {
+    "id": 428,
+    "name": "Pakistani Meme #428",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_428.mp4",
+    "url": ""
+  },
+  "429": {
+    "id": 429,
+    "name": "Pakistani Meme #429",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_429.webp",
+    "url": ""
+  },
+  "430": {
+    "id": 430,
+    "name": "Pakistani Meme #430",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_430.webp",
+    "url": ""
+  },
+  "431": {
+    "id": 431,
+    "name": "Pakistani Meme #431",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_431.mp3",
+    "url": ""
+  },
+  "432": {
+    "id": 432,
+    "name": "Pakistani Meme #432",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_432.mp4",
+    "url": ""
+  },
+  "433": {
+    "id": 433,
+    "name": "Pakistani Meme #433",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_433.webp",
+    "url": ""
+  },
+  "434": {
+    "id": 434,
+    "name": "Pakistani Meme #434",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_434.webp",
+    "url": ""
+  },
+  "435": {
+    "id": 435,
+    "name": "Pakistani Meme #435",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_435.mp3",
+    "url": ""
+  },
+  "436": {
+    "id": 436,
+    "name": "Pakistani Meme #436",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_436.mp4",
+    "url": ""
+  },
+  "437": {
+    "id": 437,
+    "name": "Pakistani Meme #437",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_437.webp",
+    "url": ""
+  },
+  "438": {
+    "id": 438,
+    "name": "Pakistani Meme #438",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_438.webp",
+    "url": ""
+  },
+  "439": {
+    "id": 439,
+    "name": "Pakistani Meme #439",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_439.mp3",
+    "url": ""
+  },
+  "440": {
+    "id": 440,
+    "name": "Pakistani Meme #440",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_440.mp4",
+    "url": ""
+  },
+  "441": {
+    "id": 441,
+    "name": "Pakistani Meme #441",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_441.webp",
+    "url": ""
+  },
+  "442": {
+    "id": 442,
+    "name": "Pakistani Meme #442",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_442.webp",
+    "url": ""
+  },
+  "443": {
+    "id": 443,
+    "name": "Pakistani Meme #443",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_443.mp3",
+    "url": ""
+  },
+  "444": {
+    "id": 444,
+    "name": "Pakistani Meme #444",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_444.mp4",
+    "url": ""
+  },
+  "445": {
+    "id": 445,
+    "name": "Pakistani Meme #445",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_445.webp",
+    "url": ""
+  },
+  "446": {
+    "id": 446,
+    "name": "Pakistani Meme #446",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_446.webp",
+    "url": ""
+  },
+  "447": {
+    "id": 447,
+    "name": "Pakistani Meme #447",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_447.mp3",
+    "url": ""
+  },
+  "448": {
+    "id": 448,
+    "name": "Pakistani Meme #448",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_448.mp4",
+    "url": ""
+  },
+  "449": {
+    "id": 449,
+    "name": "Pakistani Meme #449",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_449.webp",
+    "url": ""
+  },
+  "450": {
+    "id": 450,
+    "name": "Pakistani Meme #450",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_450.webp",
+    "url": ""
+  },
+  "451": {
+    "id": 451,
+    "name": "Pakistani Meme #451",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_451.mp3",
+    "url": ""
+  },
+  "452": {
+    "id": 452,
+    "name": "Pakistani Meme #452",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_452.mp4",
+    "url": ""
+  },
+  "453": {
+    "id": 453,
+    "name": "Pakistani Meme #453",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_453.webp",
+    "url": ""
+  },
+  "454": {
+    "id": 454,
+    "name": "Pakistani Meme #454",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_454.webp",
+    "url": ""
+  },
+  "455": {
+    "id": 455,
+    "name": "Pakistani Meme #455",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_455.mp3",
+    "url": ""
+  },
+  "456": {
+    "id": 456,
+    "name": "Pakistani Meme #456",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_456.mp4",
+    "url": ""
+  },
+  "457": {
+    "id": 457,
+    "name": "Pakistani Meme #457",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_457.webp",
+    "url": ""
+  },
+  "458": {
+    "id": 458,
+    "name": "Pakistani Meme #458",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_458.webp",
+    "url": ""
+  },
+  "459": {
+    "id": 459,
+    "name": "Pakistani Meme #459",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_459.mp3",
+    "url": ""
+  },
+  "460": {
+    "id": 460,
+    "name": "Pakistani Meme #460",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_460.mp4",
+    "url": ""
+  },
+  "461": {
+    "id": 461,
+    "name": "Pakistani Meme #461",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_461.webp",
+    "url": ""
+  },
+  "462": {
+    "id": 462,
+    "name": "Pakistani Meme #462",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_462.webp",
+    "url": ""
+  },
+  "463": {
+    "id": 463,
+    "name": "Pakistani Meme #463",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_463.mp3",
+    "url": ""
+  },
+  "464": {
+    "id": 464,
+    "name": "Pakistani Meme #464",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_464.mp4",
+    "url": ""
+  },
+  "465": {
+    "id": 465,
+    "name": "Pakistani Meme #465",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_465.webp",
+    "url": ""
+  },
+  "466": {
+    "id": 466,
+    "name": "Pakistani Meme #466",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_466.webp",
+    "url": ""
+  },
+  "467": {
+    "id": 467,
+    "name": "Pakistani Meme #467",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_467.mp3",
+    "url": ""
+  },
+  "468": {
+    "id": 468,
+    "name": "Pakistani Meme #468",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_468.mp4",
+    "url": ""
+  },
+  "469": {
+    "id": 469,
+    "name": "Pakistani Meme #469",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_469.webp",
+    "url": ""
+  },
+  "470": {
+    "id": 470,
+    "name": "Pakistani Meme #470",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_470.webp",
+    "url": ""
+  },
+  "471": {
+    "id": 471,
+    "name": "Pakistani Meme #471",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_471.mp3",
+    "url": ""
+  },
+  "472": {
+    "id": 472,
+    "name": "Pakistani Meme #472",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_472.mp4",
+    "url": ""
+  },
+  "473": {
+    "id": 473,
+    "name": "Pakistani Meme #473",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_473.webp",
+    "url": ""
+  },
+  "474": {
+    "id": 474,
+    "name": "Pakistani Meme #474",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_474.webp",
+    "url": ""
+  },
+  "475": {
+    "id": 475,
+    "name": "Pakistani Meme #475",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_475.mp3",
+    "url": ""
+  },
+  "476": {
+    "id": 476,
+    "name": "Pakistani Meme #476",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_476.mp4",
+    "url": ""
+  },
+  "477": {
+    "id": 477,
+    "name": "Pakistani Meme #477",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_477.webp",
+    "url": ""
+  },
+  "478": {
+    "id": 478,
+    "name": "Pakistani Meme #478",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_478.webp",
+    "url": ""
+  },
+  "479": {
+    "id": 479,
+    "name": "Pakistani Meme #479",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_479.mp3",
+    "url": ""
+  },
+  "480": {
+    "id": 480,
+    "name": "Pakistani Meme #480",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_480.mp4",
+    "url": ""
+  },
+  "481": {
+    "id": 481,
+    "name": "Pakistani Meme #481",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_481.webp",
+    "url": ""
+  },
+  "482": {
+    "id": 482,
+    "name": "Pakistani Meme #482",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_482.webp",
+    "url": ""
+  },
+  "483": {
+    "id": 483,
+    "name": "Pakistani Meme #483",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_483.mp3",
+    "url": ""
+  },
+  "484": {
+    "id": 484,
+    "name": "Pakistani Meme #484",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_484.mp4",
+    "url": ""
+  },
+  "485": {
+    "id": 485,
+    "name": "Pakistani Meme #485",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_485.webp",
+    "url": ""
+  },
+  "486": {
+    "id": 486,
+    "name": "Pakistani Meme #486",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_486.webp",
+    "url": ""
+  },
+  "487": {
+    "id": 487,
+    "name": "Pakistani Meme #487",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_487.mp3",
+    "url": ""
+  },
+  "488": {
+    "id": 488,
+    "name": "Pakistani Meme #488",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_488.mp4",
+    "url": ""
+  },
+  "489": {
+    "id": 489,
+    "name": "Pakistani Meme #489",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_489.webp",
+    "url": ""
+  },
+  "490": {
+    "id": 490,
+    "name": "Pakistani Meme #490",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_490.webp",
+    "url": ""
+  },
+  "491": {
+    "id": 491,
+    "name": "Pakistani Meme #491",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_491.mp3",
+    "url": ""
+  },
+  "492": {
+    "id": 492,
+    "name": "Pakistani Meme #492",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_492.mp4",
+    "url": ""
+  },
+  "493": {
+    "id": 493,
+    "name": "Pakistani Meme #493",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_493.webp",
+    "url": ""
+  },
+  "494": {
+    "id": 494,
+    "name": "Pakistani Meme #494",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_494.webp",
+    "url": ""
+  },
+  "495": {
+    "id": 495,
+    "name": "Pakistani Meme #495",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_495.mp3",
+    "url": ""
+  },
+  "496": {
+    "id": 496,
+    "name": "Pakistani Meme #496",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_496.mp4",
+    "url": ""
+  },
+  "497": {
+    "id": 497,
+    "name": "Pakistani Meme #497",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_497.webp",
+    "url": ""
+  },
+  "498": {
+    "id": 498,
+    "name": "Pakistani Meme #498",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_498.webp",
+    "url": ""
+  },
+  "499": {
+    "id": 499,
+    "name": "Pakistani Meme #499",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_499.mp3",
+    "url": ""
+  },
+  "500": {
+    "id": 500,
+    "name": "Pakistani Meme #500",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_500.mp4",
+    "url": ""
+  },
+  "501": {
+    "id": 501,
+    "name": "Pakistani Meme #501",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_501.webp",
+    "url": ""
+  },
+  "502": {
+    "id": 502,
+    "name": "Pakistani Meme #502",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_502.webp",
+    "url": ""
+  },
+  "503": {
+    "id": 503,
+    "name": "Pakistani Meme #503",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_503.mp3",
+    "url": ""
+  },
+  "504": {
+    "id": 504,
+    "name": "Pakistani Meme #504",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_504.mp4",
+    "url": ""
+  },
+  "505": {
+    "id": 505,
+    "name": "Pakistani Meme #505",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_505.webp",
+    "url": ""
+  },
+  "506": {
+    "id": 506,
+    "name": "Pakistani Meme #506",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_506.webp",
+    "url": ""
+  },
+  "507": {
+    "id": 507,
+    "name": "Pakistani Meme #507",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_507.mp3",
+    "url": ""
+  },
+  "508": {
+    "id": 508,
+    "name": "Pakistani Meme #508",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_508.mp4",
+    "url": ""
+  },
+  "509": {
+    "id": 509,
+    "name": "Pakistani Meme #509",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_509.webp",
+    "url": ""
+  },
+  "510": {
+    "id": 510,
+    "name": "Pakistani Meme #510",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_510.webp",
+    "url": ""
+  },
+  "511": {
+    "id": 511,
+    "name": "Pakistani Meme #511",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_511.mp3",
+    "url": ""
+  },
+  "512": {
+    "id": 512,
+    "name": "Pakistani Meme #512",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_512.mp4",
+    "url": ""
+  },
+  "513": {
+    "id": 513,
+    "name": "Pakistani Meme #513",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_513.webp",
+    "url": ""
+  },
+  "514": {
+    "id": 514,
+    "name": "Pakistani Meme #514",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_514.webp",
+    "url": ""
+  },
+  "515": {
+    "id": 515,
+    "name": "Pakistani Meme #515",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_515.mp3",
+    "url": ""
+  },
+  "516": {
+    "id": 516,
+    "name": "Pakistani Meme #516",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_516.mp4",
+    "url": ""
+  },
+  "517": {
+    "id": 517,
+    "name": "Pakistani Meme #517",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_517.webp",
+    "url": ""
+  },
+  "518": {
+    "id": 518,
+    "name": "Pakistani Meme #518",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_518.webp",
+    "url": ""
+  },
+  "519": {
+    "id": 519,
+    "name": "Pakistani Meme #519",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_519.mp3",
+    "url": ""
+  },
+  "520": {
+    "id": 520,
+    "name": "Pakistani Meme #520",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_520.mp4",
+    "url": ""
+  },
+  "521": {
+    "id": 521,
+    "name": "Pakistani Meme #521",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_521.webp",
+    "url": ""
+  },
+  "522": {
+    "id": 522,
+    "name": "Pakistani Meme #522",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_522.webp",
+    "url": ""
+  },
+  "523": {
+    "id": 523,
+    "name": "Pakistani Meme #523",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_523.mp3",
+    "url": ""
+  },
+  "524": {
+    "id": 524,
+    "name": "Pakistani Meme #524",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_524.mp4",
+    "url": ""
+  },
+  "525": {
+    "id": 525,
+    "name": "Pakistani Meme #525",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_525.webp",
+    "url": ""
+  },
+  "526": {
+    "id": 526,
+    "name": "Pakistani Meme #526",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_526.webp",
+    "url": ""
+  },
+  "527": {
+    "id": 527,
+    "name": "Pakistani Meme #527",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_527.mp3",
+    "url": ""
+  },
+  "528": {
+    "id": 528,
+    "name": "Pakistani Meme #528",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_528.mp4",
+    "url": ""
+  },
+  "529": {
+    "id": 529,
+    "name": "Pakistani Meme #529",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_529.webp",
+    "url": ""
+  },
+  "530": {
+    "id": 530,
+    "name": "Pakistani Meme #530",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_530.webp",
+    "url": ""
+  },
+  "531": {
+    "id": 531,
+    "name": "Pakistani Meme #531",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_531.mp3",
+    "url": ""
+  },
+  "532": {
+    "id": 532,
+    "name": "Pakistani Meme #532",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_532.mp4",
+    "url": ""
+  },
+  "533": {
+    "id": 533,
+    "name": "Pakistani Meme #533",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_533.webp",
+    "url": ""
+  },
+  "534": {
+    "id": 534,
+    "name": "Pakistani Meme #534",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_534.webp",
+    "url": ""
+  },
+  "535": {
+    "id": 535,
+    "name": "Pakistani Meme #535",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_535.mp3",
+    "url": ""
+  },
+  "536": {
+    "id": 536,
+    "name": "Pakistani Meme #536",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_536.mp4",
+    "url": ""
+  },
+  "537": {
+    "id": 537,
+    "name": "Pakistani Meme #537",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_537.webp",
+    "url": ""
+  },
+  "538": {
+    "id": 538,
+    "name": "Pakistani Meme #538",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_538.webp",
+    "url": ""
+  },
+  "539": {
+    "id": 539,
+    "name": "Pakistani Meme #539",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_539.mp3",
+    "url": ""
+  },
+  "540": {
+    "id": 540,
+    "name": "Pakistani Meme #540",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_540.mp4",
+    "url": ""
+  },
+  "541": {
+    "id": 541,
+    "name": "Pakistani Meme #541",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_541.webp",
+    "url": ""
+  },
+  "542": {
+    "id": 542,
+    "name": "Pakistani Meme #542",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_542.webp",
+    "url": ""
+  },
+  "543": {
+    "id": 543,
+    "name": "Pakistani Meme #543",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_543.mp3",
+    "url": ""
+  },
+  "544": {
+    "id": 544,
+    "name": "Pakistani Meme #544",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_544.mp4",
+    "url": ""
+  },
+  "545": {
+    "id": 545,
+    "name": "Pakistani Meme #545",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_545.webp",
+    "url": ""
+  },
+  "546": {
+    "id": 546,
+    "name": "Pakistani Meme #546",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_546.webp",
+    "url": ""
+  },
+  "547": {
+    "id": 547,
+    "name": "Pakistani Meme #547",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_547.mp3",
+    "url": ""
+  },
+  "548": {
+    "id": 548,
+    "name": "Pakistani Meme #548",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_548.mp4",
+    "url": ""
+  },
+  "549": {
+    "id": 549,
+    "name": "Pakistani Meme #549",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_549.webp",
+    "url": ""
+  },
+  "550": {
+    "id": 550,
+    "name": "Pakistani Meme #550",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_550.webp",
+    "url": ""
+  },
+  "551": {
+    "id": 551,
+    "name": "Pakistani Meme #551",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_551.mp3",
+    "url": ""
+  },
+  "552": {
+    "id": 552,
+    "name": "Pakistani Meme #552",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_552.mp4",
+    "url": ""
+  },
+  "553": {
+    "id": 553,
+    "name": "Pakistani Meme #553",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_553.webp",
+    "url": ""
+  },
+  "554": {
+    "id": 554,
+    "name": "Pakistani Meme #554",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_554.webp",
+    "url": ""
+  },
+  "555": {
+    "id": 555,
+    "name": "Pakistani Meme #555",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_555.mp3",
+    "url": ""
+  },
+  "556": {
+    "id": 556,
+    "name": "Pakistani Meme #556",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_556.mp4",
+    "url": ""
+  },
+  "557": {
+    "id": 557,
+    "name": "Pakistani Meme #557",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_557.webp",
+    "url": ""
+  },
+  "558": {
+    "id": 558,
+    "name": "Pakistani Meme #558",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_558.webp",
+    "url": ""
+  },
+  "559": {
+    "id": 559,
+    "name": "Pakistani Meme #559",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_559.mp3",
+    "url": ""
+  },
+  "560": {
+    "id": 560,
+    "name": "Pakistani Meme #560",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_560.mp4",
+    "url": ""
+  },
+  "561": {
+    "id": 561,
+    "name": "Pakistani Meme #561",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_561.webp",
+    "url": ""
+  },
+  "562": {
+    "id": 562,
+    "name": "Pakistani Meme #562",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_562.webp",
+    "url": ""
+  },
+  "563": {
+    "id": 563,
+    "name": "Pakistani Meme #563",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_563.mp3",
+    "url": ""
+  },
+  "564": {
+    "id": 564,
+    "name": "Pakistani Meme #564",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_564.mp4",
+    "url": ""
+  },
+  "565": {
+    "id": 565,
+    "name": "Pakistani Meme #565",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_565.webp",
+    "url": ""
+  },
+  "566": {
+    "id": 566,
+    "name": "Pakistani Meme #566",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_566.webp",
+    "url": ""
+  },
+  "567": {
+    "id": 567,
+    "name": "Pakistani Meme #567",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_567.mp3",
+    "url": ""
+  },
+  "568": {
+    "id": 568,
+    "name": "Pakistani Meme #568",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_568.mp4",
+    "url": ""
+  },
+  "569": {
+    "id": 569,
+    "name": "Pakistani Meme #569",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_569.webp",
+    "url": ""
+  },
+  "570": {
+    "id": 570,
+    "name": "Pakistani Meme #570",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_570.webp",
+    "url": ""
+  },
+  "571": {
+    "id": 571,
+    "name": "Pakistani Meme #571",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_571.mp3",
+    "url": ""
+  },
+  "572": {
+    "id": 572,
+    "name": "Pakistani Meme #572",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_572.mp4",
+    "url": ""
+  },
+  "573": {
+    "id": 573,
+    "name": "Pakistani Meme #573",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_573.webp",
+    "url": ""
+  },
+  "574": {
+    "id": 574,
+    "name": "Pakistani Meme #574",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_574.webp",
+    "url": ""
+  },
+  "575": {
+    "id": 575,
+    "name": "Pakistani Meme #575",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_575.mp3",
+    "url": ""
+  },
+  "576": {
+    "id": 576,
+    "name": "Pakistani Meme #576",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_576.mp4",
+    "url": ""
+  },
+  "577": {
+    "id": 577,
+    "name": "Pakistani Meme #577",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_577.webp",
+    "url": ""
+  },
+  "578": {
+    "id": 578,
+    "name": "Pakistani Meme #578",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_578.webp",
+    "url": ""
+  },
+  "579": {
+    "id": 579,
+    "name": "Pakistani Meme #579",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_579.mp3",
+    "url": ""
+  },
+  "580": {
+    "id": 580,
+    "name": "Pakistani Meme #580",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_580.mp4",
+    "url": ""
+  },
+  "581": {
+    "id": 581,
+    "name": "Pakistani Meme #581",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_581.webp",
+    "url": ""
+  },
+  "582": {
+    "id": 582,
+    "name": "Pakistani Meme #582",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_582.webp",
+    "url": ""
+  },
+  "583": {
+    "id": 583,
+    "name": "Pakistani Meme #583",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_583.mp3",
+    "url": ""
+  },
+  "584": {
+    "id": 584,
+    "name": "Pakistani Meme #584",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_584.mp4",
+    "url": ""
+  },
+  "585": {
+    "id": 585,
+    "name": "Pakistani Meme #585",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_585.webp",
+    "url": ""
+  },
+  "586": {
+    "id": 586,
+    "name": "Pakistani Meme #586",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_586.webp",
+    "url": ""
+  },
+  "587": {
+    "id": 587,
+    "name": "Pakistani Meme #587",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_587.mp3",
+    "url": ""
+  },
+  "588": {
+    "id": 588,
+    "name": "Pakistani Meme #588",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_588.mp4",
+    "url": ""
+  },
+  "589": {
+    "id": 589,
+    "name": "Pakistani Meme #589",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_589.webp",
+    "url": ""
+  },
+  "590": {
+    "id": 590,
+    "name": "Pakistani Meme #590",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_590.webp",
+    "url": ""
+  },
+  "591": {
+    "id": 591,
+    "name": "Pakistani Meme #591",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_591.mp3",
+    "url": ""
+  },
+  "592": {
+    "id": 592,
+    "name": "Pakistani Meme #592",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_592.mp4",
+    "url": ""
+  },
+  "593": {
+    "id": 593,
+    "name": "Pakistani Meme #593",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_593.webp",
+    "url": ""
+  },
+  "594": {
+    "id": 594,
+    "name": "Pakistani Meme #594",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_594.webp",
+    "url": ""
+  },
+  "595": {
+    "id": 595,
+    "name": "Pakistani Meme #595",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_595.mp3",
+    "url": ""
+  },
+  "596": {
+    "id": 596,
+    "name": "Pakistani Meme #596",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_596.mp4",
+    "url": ""
+  },
+  "597": {
+    "id": 597,
+    "name": "Pakistani Meme #597",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_597.webp",
+    "url": ""
+  },
+  "598": {
+    "id": 598,
+    "name": "Pakistani Meme #598",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_598.webp",
+    "url": ""
+  },
+  "599": {
+    "id": 599,
+    "name": "Pakistani Meme #599",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_599.mp3",
+    "url": ""
+  },
+  "600": {
+    "id": 600,
+    "name": "Pakistani Meme #600",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_600.mp4",
+    "url": ""
+  },
+  "601": {
+    "id": 601,
+    "name": "Pakistani Meme #601",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_601.webp",
+    "url": ""
+  },
+  "602": {
+    "id": 602,
+    "name": "Pakistani Meme #602",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_602.webp",
+    "url": ""
+  },
+  "603": {
+    "id": 603,
+    "name": "Pakistani Meme #603",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_603.mp3",
+    "url": ""
+  },
+  "604": {
+    "id": 604,
+    "name": "Pakistani Meme #604",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_604.mp4",
+    "url": ""
+  },
+  "605": {
+    "id": 605,
+    "name": "Pakistani Meme #605",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_605.webp",
+    "url": ""
+  },
+  "606": {
+    "id": 606,
+    "name": "Pakistani Meme #606",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_606.webp",
+    "url": ""
+  },
+  "607": {
+    "id": 607,
+    "name": "Pakistani Meme #607",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_607.mp3",
+    "url": ""
+  },
+  "608": {
+    "id": 608,
+    "name": "Pakistani Meme #608",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_608.mp4",
+    "url": ""
+  },
+  "609": {
+    "id": 609,
+    "name": "Pakistani Meme #609",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_609.webp",
+    "url": ""
+  },
+  "610": {
+    "id": 610,
+    "name": "Pakistani Meme #610",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_610.webp",
+    "url": ""
+  },
+  "611": {
+    "id": 611,
+    "name": "Pakistani Meme #611",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_611.mp3",
+    "url": ""
+  },
+  "612": {
+    "id": 612,
+    "name": "Pakistani Meme #612",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_612.mp4",
+    "url": ""
+  },
+  "613": {
+    "id": 613,
+    "name": "Pakistani Meme #613",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_613.webp",
+    "url": ""
+  },
+  "614": {
+    "id": 614,
+    "name": "Pakistani Meme #614",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_614.webp",
+    "url": ""
+  },
+  "615": {
+    "id": 615,
+    "name": "Pakistani Meme #615",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_615.mp3",
+    "url": ""
+  },
+  "616": {
+    "id": 616,
+    "name": "Pakistani Meme #616",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_616.mp4",
+    "url": ""
+  },
+  "617": {
+    "id": 617,
+    "name": "Pakistani Meme #617",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_617.webp",
+    "url": ""
+  },
+  "618": {
+    "id": 618,
+    "name": "Pakistani Meme #618",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_618.webp",
+    "url": ""
+  },
+  "619": {
+    "id": 619,
+    "name": "Pakistani Meme #619",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_619.mp3",
+    "url": ""
+  },
+  "620": {
+    "id": 620,
+    "name": "Pakistani Meme #620",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_620.mp4",
+    "url": ""
+  },
+  "621": {
+    "id": 621,
+    "name": "Pakistani Meme #621",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_621.webp",
+    "url": ""
+  },
+  "622": {
+    "id": 622,
+    "name": "Pakistani Meme #622",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_622.webp",
+    "url": ""
+  },
+  "623": {
+    "id": 623,
+    "name": "Pakistani Meme #623",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_623.mp3",
+    "url": ""
+  },
+  "624": {
+    "id": 624,
+    "name": "Pakistani Meme #624",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_624.mp4",
+    "url": ""
+  },
+  "625": {
+    "id": 625,
+    "name": "Pakistani Meme #625",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_625.webp",
+    "url": ""
+  },
+  "626": {
+    "id": 626,
+    "name": "Pakistani Meme #626",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_626.webp",
+    "url": ""
+  },
+  "627": {
+    "id": 627,
+    "name": "Pakistani Meme #627",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_627.mp3",
+    "url": ""
+  },
+  "628": {
+    "id": 628,
+    "name": "Pakistani Meme #628",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_628.mp4",
+    "url": ""
+  },
+  "629": {
+    "id": 629,
+    "name": "Pakistani Meme #629",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_629.webp",
+    "url": ""
+  },
+  "630": {
+    "id": 630,
+    "name": "Pakistani Meme #630",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_630.webp",
+    "url": ""
+  },
+  "631": {
+    "id": 631,
+    "name": "Pakistani Meme #631",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_631.mp3",
+    "url": ""
+  },
+  "632": {
+    "id": 632,
+    "name": "Pakistani Meme #632",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_632.mp4",
+    "url": ""
+  },
+  "633": {
+    "id": 633,
+    "name": "Pakistani Meme #633",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_633.webp",
+    "url": ""
+  },
+  "634": {
+    "id": 634,
+    "name": "Pakistani Meme #634",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_634.webp",
+    "url": ""
+  },
+  "635": {
+    "id": 635,
+    "name": "Pakistani Meme #635",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_635.mp3",
+    "url": ""
+  },
+  "636": {
+    "id": 636,
+    "name": "Pakistani Meme #636",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_636.mp4",
+    "url": ""
+  },
+  "637": {
+    "id": 637,
+    "name": "Pakistani Meme #637",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_637.webp",
+    "url": ""
+  },
+  "638": {
+    "id": 638,
+    "name": "Pakistani Meme #638",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_638.webp",
+    "url": ""
+  },
+  "639": {
+    "id": 639,
+    "name": "Pakistani Meme #639",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_639.mp3",
+    "url": ""
+  },
+  "640": {
+    "id": 640,
+    "name": "Pakistani Meme #640",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_640.mp4",
+    "url": ""
+  },
+  "641": {
+    "id": 641,
+    "name": "Pakistani Meme #641",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_641.webp",
+    "url": ""
+  },
+  "642": {
+    "id": 642,
+    "name": "Pakistani Meme #642",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_642.webp",
+    "url": ""
+  },
+  "643": {
+    "id": 643,
+    "name": "Pakistani Meme #643",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_643.mp3",
+    "url": ""
+  },
+  "644": {
+    "id": 644,
+    "name": "Pakistani Meme #644",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_644.mp4",
+    "url": ""
+  },
+  "645": {
+    "id": 645,
+    "name": "Pakistani Meme #645",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_645.webp",
+    "url": ""
+  },
+  "646": {
+    "id": 646,
+    "name": "Pakistani Meme #646",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_646.webp",
+    "url": ""
+  },
+  "647": {
+    "id": 647,
+    "name": "Pakistani Meme #647",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_647.mp3",
+    "url": ""
+  },
+  "648": {
+    "id": 648,
+    "name": "Pakistani Meme #648",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_648.mp4",
+    "url": ""
+  },
+  "649": {
+    "id": 649,
+    "name": "Pakistani Meme #649",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_649.webp",
+    "url": ""
+  },
+  "650": {
+    "id": 650,
+    "name": "Pakistani Meme #650",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_650.webp",
+    "url": ""
+  },
+  "651": {
+    "id": 651,
+    "name": "Pakistani Meme #651",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_651.mp3",
+    "url": ""
+  },
+  "652": {
+    "id": 652,
+    "name": "Pakistani Meme #652",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_652.mp4",
+    "url": ""
+  },
+  "653": {
+    "id": 653,
+    "name": "Pakistani Meme #653",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_653.webp",
+    "url": ""
+  },
+  "654": {
+    "id": 654,
+    "name": "Pakistani Meme #654",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_654.webp",
+    "url": ""
+  },
+  "655": {
+    "id": 655,
+    "name": "Pakistani Meme #655",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_655.mp3",
+    "url": ""
+  },
+  "656": {
+    "id": 656,
+    "name": "Pakistani Meme #656",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_656.mp4",
+    "url": ""
+  },
+  "657": {
+    "id": 657,
+    "name": "Pakistani Meme #657",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_657.webp",
+    "url": ""
+  },
+  "658": {
+    "id": 658,
+    "name": "Pakistani Meme #658",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_658.webp",
+    "url": ""
+  },
+  "659": {
+    "id": 659,
+    "name": "Pakistani Meme #659",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_659.mp3",
+    "url": ""
+  },
+  "660": {
+    "id": 660,
+    "name": "Pakistani Meme #660",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_660.mp4",
+    "url": ""
+  },
+  "661": {
+    "id": 661,
+    "name": "Pakistani Meme #661",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_661.webp",
+    "url": ""
+  },
+  "662": {
+    "id": 662,
+    "name": "Pakistani Meme #662",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_662.webp",
+    "url": ""
+  },
+  "663": {
+    "id": 663,
+    "name": "Pakistani Meme #663",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_663.mp3",
+    "url": ""
+  },
+  "664": {
+    "id": 664,
+    "name": "Pakistani Meme #664",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_664.mp4",
+    "url": ""
+  },
+  "665": {
+    "id": 665,
+    "name": "Pakistani Meme #665",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_665.webp",
+    "url": ""
+  },
+  "666": {
+    "id": 666,
+    "name": "Pakistani Meme #666",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_666.webp",
+    "url": ""
+  },
+  "667": {
+    "id": 667,
+    "name": "Pakistani Meme #667",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_667.mp3",
+    "url": ""
+  },
+  "668": {
+    "id": 668,
+    "name": "Pakistani Meme #668",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_668.mp4",
+    "url": ""
+  },
+  "669": {
+    "id": 669,
+    "name": "Pakistani Meme #669",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_669.webp",
+    "url": ""
+  },
+  "670": {
+    "id": 670,
+    "name": "Pakistani Meme #670",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_670.webp",
+    "url": ""
+  },
+  "671": {
+    "id": 671,
+    "name": "Pakistani Meme #671",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_671.mp3",
+    "url": ""
+  },
+  "672": {
+    "id": 672,
+    "name": "Pakistani Meme #672",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_672.mp4",
+    "url": ""
+  },
+  "673": {
+    "id": 673,
+    "name": "Pakistani Meme #673",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_673.webp",
+    "url": ""
+  },
+  "674": {
+    "id": 674,
+    "name": "Pakistani Meme #674",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_674.webp",
+    "url": ""
+  },
+  "675": {
+    "id": 675,
+    "name": "Pakistani Meme #675",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_675.mp3",
+    "url": ""
+  },
+  "676": {
+    "id": 676,
+    "name": "Pakistani Meme #676",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_676.mp4",
+    "url": ""
+  },
+  "677": {
+    "id": 677,
+    "name": "Pakistani Meme #677",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_677.webp",
+    "url": ""
+  },
+  "678": {
+    "id": 678,
+    "name": "Pakistani Meme #678",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_678.webp",
+    "url": ""
+  },
+  "679": {
+    "id": 679,
+    "name": "Pakistani Meme #679",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_679.mp3",
+    "url": ""
+  },
+  "680": {
+    "id": 680,
+    "name": "Pakistani Meme #680",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_680.mp4",
+    "url": ""
+  },
+  "681": {
+    "id": 681,
+    "name": "Pakistani Meme #681",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_681.webp",
+    "url": ""
+  },
+  "682": {
+    "id": 682,
+    "name": "Pakistani Meme #682",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_682.webp",
+    "url": ""
+  },
+  "683": {
+    "id": 683,
+    "name": "Pakistani Meme #683",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_683.mp3",
+    "url": ""
+  },
+  "684": {
+    "id": 684,
+    "name": "Pakistani Meme #684",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_684.mp4",
+    "url": ""
+  },
+  "685": {
+    "id": 685,
+    "name": "Pakistani Meme #685",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_685.webp",
+    "url": ""
+  },
+  "686": {
+    "id": 686,
+    "name": "Pakistani Meme #686",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_686.webp",
+    "url": ""
+  },
+  "687": {
+    "id": 687,
+    "name": "Pakistani Meme #687",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_687.mp3",
+    "url": ""
+  },
+  "688": {
+    "id": 688,
+    "name": "Pakistani Meme #688",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_688.mp4",
+    "url": ""
+  },
+  "689": {
+    "id": 689,
+    "name": "Pakistani Meme #689",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_689.webp",
+    "url": ""
+  },
+  "690": {
+    "id": 690,
+    "name": "Pakistani Meme #690",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_690.webp",
+    "url": ""
+  },
+  "691": {
+    "id": 691,
+    "name": "Pakistani Meme #691",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_691.mp3",
+    "url": ""
+  },
+  "692": {
+    "id": 692,
+    "name": "Pakistani Meme #692",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_692.mp4",
+    "url": ""
+  },
+  "693": {
+    "id": 693,
+    "name": "Pakistani Meme #693",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_693.webp",
+    "url": ""
+  },
+  "694": {
+    "id": 694,
+    "name": "Pakistani Meme #694",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_694.webp",
+    "url": ""
+  },
+  "695": {
+    "id": 695,
+    "name": "Pakistani Meme #695",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_695.mp3",
+    "url": ""
+  },
+  "696": {
+    "id": 696,
+    "name": "Pakistani Meme #696",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_696.mp4",
+    "url": ""
+  },
+  "697": {
+    "id": 697,
+    "name": "Pakistani Meme #697",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_697.webp",
+    "url": ""
+  },
+  "698": {
+    "id": 698,
+    "name": "Pakistani Meme #698",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_698.webp",
+    "url": ""
+  },
+  "699": {
+    "id": 699,
+    "name": "Pakistani Meme #699",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_699.mp3",
+    "url": ""
+  },
+  "700": {
+    "id": 700,
+    "name": "Pakistani Meme #700",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_700.mp4",
+    "url": ""
+  },
+  "701": {
+    "id": 701,
+    "name": "Pakistani Meme #701",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_701.webp",
+    "url": ""
+  },
+  "702": {
+    "id": 702,
+    "name": "Pakistani Meme #702",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_702.webp",
+    "url": ""
+  },
+  "703": {
+    "id": 703,
+    "name": "Pakistani Meme #703",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_703.mp3",
+    "url": ""
+  },
+  "704": {
+    "id": 704,
+    "name": "Pakistani Meme #704",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_704.mp4",
+    "url": ""
+  },
+  "705": {
+    "id": 705,
+    "name": "Pakistani Meme #705",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_705.webp",
+    "url": ""
+  },
+  "706": {
+    "id": 706,
+    "name": "Pakistani Meme #706",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_706.webp",
+    "url": ""
+  },
+  "707": {
+    "id": 707,
+    "name": "Pakistani Meme #707",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_707.mp3",
+    "url": ""
+  },
+  "708": {
+    "id": 708,
+    "name": "Pakistani Meme #708",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_708.mp4",
+    "url": ""
+  },
+  "709": {
+    "id": 709,
+    "name": "Pakistani Meme #709",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_709.webp",
+    "url": ""
+  },
+  "710": {
+    "id": 710,
+    "name": "Pakistani Meme #710",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_710.webp",
+    "url": ""
+  },
+  "711": {
+    "id": 711,
+    "name": "Pakistani Meme #711",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_711.mp3",
+    "url": ""
+  },
+  "712": {
+    "id": 712,
+    "name": "Pakistani Meme #712",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_712.mp4",
+    "url": ""
+  },
+  "713": {
+    "id": 713,
+    "name": "Pakistani Meme #713",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_713.webp",
+    "url": ""
+  },
+  "714": {
+    "id": 714,
+    "name": "Pakistani Meme #714",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_714.webp",
+    "url": ""
+  },
+  "715": {
+    "id": 715,
+    "name": "Pakistani Meme #715",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_715.mp3",
+    "url": ""
+  },
+  "716": {
+    "id": 716,
+    "name": "Pakistani Meme #716",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_716.mp4",
+    "url": ""
+  },
+  "717": {
+    "id": 717,
+    "name": "Pakistani Meme #717",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_717.webp",
+    "url": ""
+  },
+  "718": {
+    "id": 718,
+    "name": "Pakistani Meme #718",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_718.webp",
+    "url": ""
+  },
+  "719": {
+    "id": 719,
+    "name": "Pakistani Meme #719",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_719.mp3",
+    "url": ""
+  },
+  "720": {
+    "id": 720,
+    "name": "Pakistani Meme #720",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_720.mp4",
+    "url": ""
+  },
+  "721": {
+    "id": 721,
+    "name": "Pakistani Meme #721",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_721.webp",
+    "url": ""
+  },
+  "722": {
+    "id": 722,
+    "name": "Pakistani Meme #722",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_722.webp",
+    "url": ""
+  },
+  "723": {
+    "id": 723,
+    "name": "Pakistani Meme #723",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_723.mp3",
+    "url": ""
+  },
+  "724": {
+    "id": 724,
+    "name": "Pakistani Meme #724",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_724.mp4",
+    "url": ""
+  },
+  "725": {
+    "id": 725,
+    "name": "Pakistani Meme #725",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_725.webp",
+    "url": ""
+  },
+  "726": {
+    "id": 726,
+    "name": "Pakistani Meme #726",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_726.webp",
+    "url": ""
+  },
+  "727": {
+    "id": 727,
+    "name": "Pakistani Meme #727",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_727.mp3",
+    "url": ""
+  },
+  "728": {
+    "id": 728,
+    "name": "Pakistani Meme #728",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_728.mp4",
+    "url": ""
+  },
+  "729": {
+    "id": 729,
+    "name": "Pakistani Meme #729",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_729.webp",
+    "url": ""
+  },
+  "730": {
+    "id": 730,
+    "name": "Pakistani Meme #730",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_730.webp",
+    "url": ""
+  },
+  "731": {
+    "id": 731,
+    "name": "Pakistani Meme #731",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_731.mp3",
+    "url": ""
+  },
+  "732": {
+    "id": 732,
+    "name": "Pakistani Meme #732",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_732.mp4",
+    "url": ""
+  },
+  "733": {
+    "id": 733,
+    "name": "Pakistani Meme #733",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_733.webp",
+    "url": ""
+  },
+  "734": {
+    "id": 734,
+    "name": "Pakistani Meme #734",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_734.webp",
+    "url": ""
+  },
+  "735": {
+    "id": 735,
+    "name": "Pakistani Meme #735",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_735.mp3",
+    "url": ""
+  },
+  "736": {
+    "id": 736,
+    "name": "Pakistani Meme #736",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_736.mp4",
+    "url": ""
+  },
+  "737": {
+    "id": 737,
+    "name": "Pakistani Meme #737",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_737.webp",
+    "url": ""
+  },
+  "738": {
+    "id": 738,
+    "name": "Pakistani Meme #738",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_738.webp",
+    "url": ""
+  },
+  "739": {
+    "id": 739,
+    "name": "Pakistani Meme #739",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_739.mp3",
+    "url": ""
+  },
+  "740": {
+    "id": 740,
+    "name": "Pakistani Meme #740",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_740.mp4",
+    "url": ""
+  },
+  "741": {
+    "id": 741,
+    "name": "Pakistani Meme #741",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_741.webp",
+    "url": ""
+  },
+  "742": {
+    "id": 742,
+    "name": "Pakistani Meme #742",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_742.webp",
+    "url": ""
+  },
+  "743": {
+    "id": 743,
+    "name": "Pakistani Meme #743",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_743.mp3",
+    "url": ""
+  },
+  "744": {
+    "id": 744,
+    "name": "Pakistani Meme #744",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_744.mp4",
+    "url": ""
+  },
+  "745": {
+    "id": 745,
+    "name": "Pakistani Meme #745",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_745.webp",
+    "url": ""
+  },
+  "746": {
+    "id": 746,
+    "name": "Pakistani Meme #746",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_746.webp",
+    "url": ""
+  },
+  "747": {
+    "id": 747,
+    "name": "Pakistani Meme #747",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_747.mp3",
+    "url": ""
+  },
+  "748": {
+    "id": 748,
+    "name": "Pakistani Meme #748",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_748.mp4",
+    "url": ""
+  },
+  "749": {
+    "id": 749,
+    "name": "Pakistani Meme #749",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_749.webp",
+    "url": ""
+  },
+  "750": {
+    "id": 750,
+    "name": "Pakistani Meme #750",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_750.webp",
+    "url": ""
+  },
+  "751": {
+    "id": 751,
+    "name": "Pakistani Meme #751",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_751.mp3",
+    "url": ""
+  },
+  "752": {
+    "id": 752,
+    "name": "Pakistani Meme #752",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_752.mp4",
+    "url": ""
+  },
+  "753": {
+    "id": 753,
+    "name": "Pakistani Meme #753",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_753.webp",
+    "url": ""
+  },
+  "754": {
+    "id": 754,
+    "name": "Pakistani Meme #754",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_754.webp",
+    "url": ""
+  },
+  "755": {
+    "id": 755,
+    "name": "Pakistani Meme #755",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_755.mp3",
+    "url": ""
+  },
+  "756": {
+    "id": 756,
+    "name": "Pakistani Meme #756",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_756.mp4",
+    "url": ""
+  },
+  "757": {
+    "id": 757,
+    "name": "Pakistani Meme #757",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_757.webp",
+    "url": ""
+  },
+  "758": {
+    "id": 758,
+    "name": "Pakistani Meme #758",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_758.webp",
+    "url": ""
+  },
+  "759": {
+    "id": 759,
+    "name": "Pakistani Meme #759",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_759.mp3",
+    "url": ""
+  },
+  "760": {
+    "id": 760,
+    "name": "Pakistani Meme #760",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_760.mp4",
+    "url": ""
+  },
+  "761": {
+    "id": 761,
+    "name": "Pakistani Meme #761",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_761.webp",
+    "url": ""
+  },
+  "762": {
+    "id": 762,
+    "name": "Pakistani Meme #762",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_762.webp",
+    "url": ""
+  },
+  "763": {
+    "id": 763,
+    "name": "Pakistani Meme #763",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_763.mp3",
+    "url": ""
+  },
+  "764": {
+    "id": 764,
+    "name": "Pakistani Meme #764",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_764.mp4",
+    "url": ""
+  },
+  "765": {
+    "id": 765,
+    "name": "Pakistani Meme #765",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_765.webp",
+    "url": ""
+  },
+  "766": {
+    "id": 766,
+    "name": "Pakistani Meme #766",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_766.webp",
+    "url": ""
+  },
+  "767": {
+    "id": 767,
+    "name": "Pakistani Meme #767",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_767.mp3",
+    "url": ""
+  },
+  "768": {
+    "id": 768,
+    "name": "Pakistani Meme #768",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_768.mp4",
+    "url": ""
+  },
+  "769": {
+    "id": 769,
+    "name": "Pakistani Meme #769",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_769.webp",
+    "url": ""
+  },
+  "770": {
+    "id": 770,
+    "name": "Pakistani Meme #770",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_770.webp",
+    "url": ""
+  },
+  "771": {
+    "id": 771,
+    "name": "Pakistani Meme #771",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_771.mp3",
+    "url": ""
+  },
+  "772": {
+    "id": 772,
+    "name": "Pakistani Meme #772",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_772.mp4",
+    "url": ""
+  },
+  "773": {
+    "id": 773,
+    "name": "Pakistani Meme #773",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_773.webp",
+    "url": ""
+  },
+  "774": {
+    "id": 774,
+    "name": "Pakistani Meme #774",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_774.webp",
+    "url": ""
+  },
+  "775": {
+    "id": 775,
+    "name": "Pakistani Meme #775",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_775.mp3",
+    "url": ""
+  },
+  "776": {
+    "id": 776,
+    "name": "Pakistani Meme #776",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_776.mp4",
+    "url": ""
+  },
+  "777": {
+    "id": 777,
+    "name": "Pakistani Meme #777",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_777.webp",
+    "url": ""
+  },
+  "778": {
+    "id": 778,
+    "name": "Pakistani Meme #778",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_778.webp",
+    "url": ""
+  },
+  "779": {
+    "id": 779,
+    "name": "Pakistani Meme #779",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_779.mp3",
+    "url": ""
+  },
+  "780": {
+    "id": 780,
+    "name": "Pakistani Meme #780",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_780.mp4",
+    "url": ""
+  },
+  "781": {
+    "id": 781,
+    "name": "Pakistani Meme #781",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_781.webp",
+    "url": ""
+  },
+  "782": {
+    "id": 782,
+    "name": "Pakistani Meme #782",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_782.webp",
+    "url": ""
+  },
+  "783": {
+    "id": 783,
+    "name": "Pakistani Meme #783",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_783.mp3",
+    "url": ""
+  },
+  "784": {
+    "id": 784,
+    "name": "Pakistani Meme #784",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_784.mp4",
+    "url": ""
+  },
+  "785": {
+    "id": 785,
+    "name": "Pakistani Meme #785",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_785.webp",
+    "url": ""
+  },
+  "786": {
+    "id": 786,
+    "name": "Pakistani Meme #786",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_786.webp",
+    "url": ""
+  },
+  "787": {
+    "id": 787,
+    "name": "Pakistani Meme #787",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_787.mp3",
+    "url": ""
+  },
+  "788": {
+    "id": 788,
+    "name": "Pakistani Meme #788",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_788.mp4",
+    "url": ""
+  },
+  "789": {
+    "id": 789,
+    "name": "Pakistani Meme #789",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_789.webp",
+    "url": ""
+  },
+  "790": {
+    "id": 790,
+    "name": "Pakistani Meme #790",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_790.webp",
+    "url": ""
+  },
+  "791": {
+    "id": 791,
+    "name": "Pakistani Meme #791",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_791.mp3",
+    "url": ""
+  },
+  "792": {
+    "id": 792,
+    "name": "Pakistani Meme #792",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_792.mp4",
+    "url": ""
+  },
+  "793": {
+    "id": 793,
+    "name": "Pakistani Meme #793",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_793.webp",
+    "url": ""
+  },
+  "794": {
+    "id": 794,
+    "name": "Pakistani Meme #794",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_794.webp",
+    "url": ""
+  },
+  "795": {
+    "id": 795,
+    "name": "Pakistani Meme #795",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_795.mp3",
+    "url": ""
+  },
+  "796": {
+    "id": 796,
+    "name": "Pakistani Meme #796",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_796.mp4",
+    "url": ""
+  },
+  "797": {
+    "id": 797,
+    "name": "Pakistani Meme #797",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_797.webp",
+    "url": ""
+  },
+  "798": {
+    "id": 798,
+    "name": "Pakistani Meme #798",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_798.webp",
+    "url": ""
+  },
+  "799": {
+    "id": 799,
+    "name": "Pakistani Meme #799",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_799.mp3",
+    "url": ""
+  },
+  "800": {
+    "id": 800,
+    "name": "Pakistani Meme #800",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_800.mp4",
+    "url": ""
+  },
+  "801": {
+    "id": 801,
+    "name": "Pakistani Meme #801",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_801.webp",
+    "url": ""
+  },
+  "802": {
+    "id": 802,
+    "name": "Pakistani Meme #802",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_802.webp",
+    "url": ""
+  },
+  "803": {
+    "id": 803,
+    "name": "Pakistani Meme #803",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_803.mp3",
+    "url": ""
+  },
+  "804": {
+    "id": 804,
+    "name": "Pakistani Meme #804",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_804.mp4",
+    "url": ""
+  },
+  "805": {
+    "id": 805,
+    "name": "Pakistani Meme #805",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_805.webp",
+    "url": ""
+  },
+  "806": {
+    "id": 806,
+    "name": "Pakistani Meme #806",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_806.webp",
+    "url": ""
+  },
+  "807": {
+    "id": 807,
+    "name": "Pakistani Meme #807",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_807.mp3",
+    "url": ""
+  },
+  "808": {
+    "id": 808,
+    "name": "Pakistani Meme #808",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_808.mp4",
+    "url": ""
+  },
+  "809": {
+    "id": 809,
+    "name": "Pakistani Meme #809",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_809.webp",
+    "url": ""
+  },
+  "810": {
+    "id": 810,
+    "name": "Pakistani Meme #810",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_810.webp",
+    "url": ""
+  },
+  "811": {
+    "id": 811,
+    "name": "Pakistani Meme #811",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_811.mp3",
+    "url": ""
+  },
+  "812": {
+    "id": 812,
+    "name": "Pakistani Meme #812",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_812.mp4",
+    "url": ""
+  },
+  "813": {
+    "id": 813,
+    "name": "Pakistani Meme #813",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_813.webp",
+    "url": ""
+  },
+  "814": {
+    "id": 814,
+    "name": "Pakistani Meme #814",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_814.webp",
+    "url": ""
+  },
+  "815": {
+    "id": 815,
+    "name": "Pakistani Meme #815",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_815.mp3",
+    "url": ""
+  },
+  "816": {
+    "id": 816,
+    "name": "Pakistani Meme #816",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_816.mp4",
+    "url": ""
+  },
+  "817": {
+    "id": 817,
+    "name": "Pakistani Meme #817",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_817.webp",
+    "url": ""
+  },
+  "818": {
+    "id": 818,
+    "name": "Pakistani Meme #818",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_818.webp",
+    "url": ""
+  },
+  "819": {
+    "id": 819,
+    "name": "Pakistani Meme #819",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_819.mp3",
+    "url": ""
+  },
+  "820": {
+    "id": 820,
+    "name": "Pakistani Meme #820",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_820.mp4",
+    "url": ""
+  },
+  "821": {
+    "id": 821,
+    "name": "Pakistani Meme #821",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_821.webp",
+    "url": ""
+  },
+  "822": {
+    "id": 822,
+    "name": "Pakistani Meme #822",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_822.webp",
+    "url": ""
+  },
+  "823": {
+    "id": 823,
+    "name": "Pakistani Meme #823",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_823.mp3",
+    "url": ""
+  },
+  "824": {
+    "id": 824,
+    "name": "Pakistani Meme #824",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_824.mp4",
+    "url": ""
+  },
+  "825": {
+    "id": 825,
+    "name": "Pakistani Meme #825",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_825.webp",
+    "url": ""
+  },
+  "826": {
+    "id": 826,
+    "name": "Pakistani Meme #826",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_826.webp",
+    "url": ""
+  },
+  "827": {
+    "id": 827,
+    "name": "Pakistani Meme #827",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_827.mp3",
+    "url": ""
+  },
+  "828": {
+    "id": 828,
+    "name": "Pakistani Meme #828",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_828.mp4",
+    "url": ""
+  },
+  "829": {
+    "id": 829,
+    "name": "Pakistani Meme #829",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_829.webp",
+    "url": ""
+  },
+  "830": {
+    "id": 830,
+    "name": "Pakistani Meme #830",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_830.webp",
+    "url": ""
+  },
+  "831": {
+    "id": 831,
+    "name": "Pakistani Meme #831",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_831.mp3",
+    "url": ""
+  },
+  "832": {
+    "id": 832,
+    "name": "Pakistani Meme #832",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_832.mp4",
+    "url": ""
+  },
+  "833": {
+    "id": 833,
+    "name": "Pakistani Meme #833",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_833.webp",
+    "url": ""
+  },
+  "834": {
+    "id": 834,
+    "name": "Pakistani Meme #834",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_834.webp",
+    "url": ""
+  },
+  "835": {
+    "id": 835,
+    "name": "Pakistani Meme #835",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_835.mp3",
+    "url": ""
+  },
+  "836": {
+    "id": 836,
+    "name": "Pakistani Meme #836",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_836.mp4",
+    "url": ""
+  },
+  "837": {
+    "id": 837,
+    "name": "Pakistani Meme #837",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_837.webp",
+    "url": ""
+  },
+  "838": {
+    "id": 838,
+    "name": "Pakistani Meme #838",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_838.webp",
+    "url": ""
+  },
+  "839": {
+    "id": 839,
+    "name": "Pakistani Meme #839",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_839.mp3",
+    "url": ""
+  },
+  "840": {
+    "id": 840,
+    "name": "Pakistani Meme #840",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_840.mp4",
+    "url": ""
+  },
+  "841": {
+    "id": 841,
+    "name": "Pakistani Meme #841",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_841.webp",
+    "url": ""
+  },
+  "842": {
+    "id": 842,
+    "name": "Pakistani Meme #842",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_842.webp",
+    "url": ""
+  },
+  "843": {
+    "id": 843,
+    "name": "Pakistani Meme #843",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_843.mp3",
+    "url": ""
+  },
+  "844": {
+    "id": 844,
+    "name": "Pakistani Meme #844",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_844.mp4",
+    "url": ""
+  },
+  "845": {
+    "id": 845,
+    "name": "Pakistani Meme #845",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_845.webp",
+    "url": ""
+  },
+  "846": {
+    "id": 846,
+    "name": "Pakistani Meme #846",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_846.webp",
+    "url": ""
+  },
+  "847": {
+    "id": 847,
+    "name": "Pakistani Meme #847",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_847.mp3",
+    "url": ""
+  },
+  "848": {
+    "id": 848,
+    "name": "Pakistani Meme #848",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_848.mp4",
+    "url": ""
+  },
+  "849": {
+    "id": 849,
+    "name": "Pakistani Meme #849",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_849.webp",
+    "url": ""
+  },
+  "850": {
+    "id": 850,
+    "name": "Pakistani Meme #850",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_850.webp",
+    "url": ""
+  },
+  "851": {
+    "id": 851,
+    "name": "Pakistani Meme #851",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_851.mp3",
+    "url": ""
+  },
+  "852": {
+    "id": 852,
+    "name": "Pakistani Meme #852",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_852.mp4",
+    "url": ""
+  },
+  "853": {
+    "id": 853,
+    "name": "Pakistani Meme #853",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_853.webp",
+    "url": ""
+  },
+  "854": {
+    "id": 854,
+    "name": "Pakistani Meme #854",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_854.webp",
+    "url": ""
+  },
+  "855": {
+    "id": 855,
+    "name": "Pakistani Meme #855",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_855.mp3",
+    "url": ""
+  },
+  "856": {
+    "id": 856,
+    "name": "Pakistani Meme #856",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_856.mp4",
+    "url": ""
+  },
+  "857": {
+    "id": 857,
+    "name": "Pakistani Meme #857",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_857.webp",
+    "url": ""
+  },
+  "858": {
+    "id": 858,
+    "name": "Pakistani Meme #858",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_858.webp",
+    "url": ""
+  },
+  "859": {
+    "id": 859,
+    "name": "Pakistani Meme #859",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_859.mp3",
+    "url": ""
+  },
+  "860": {
+    "id": 860,
+    "name": "Pakistani Meme #860",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_860.mp4",
+    "url": ""
+  },
+  "861": {
+    "id": 861,
+    "name": "Pakistani Meme #861",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_861.webp",
+    "url": ""
+  },
+  "862": {
+    "id": 862,
+    "name": "Pakistani Meme #862",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_862.webp",
+    "url": ""
+  },
+  "863": {
+    "id": 863,
+    "name": "Pakistani Meme #863",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_863.mp3",
+    "url": ""
+  },
+  "864": {
+    "id": 864,
+    "name": "Pakistani Meme #864",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_864.mp4",
+    "url": ""
+  },
+  "865": {
+    "id": 865,
+    "name": "Pakistani Meme #865",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_865.webp",
+    "url": ""
+  },
+  "866": {
+    "id": 866,
+    "name": "Pakistani Meme #866",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_866.webp",
+    "url": ""
+  },
+  "867": {
+    "id": 867,
+    "name": "Pakistani Meme #867",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_867.mp3",
+    "url": ""
+  },
+  "868": {
+    "id": 868,
+    "name": "Pakistani Meme #868",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_868.mp4",
+    "url": ""
+  },
+  "869": {
+    "id": 869,
+    "name": "Pakistani Meme #869",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_869.webp",
+    "url": ""
+  },
+  "870": {
+    "id": 870,
+    "name": "Pakistani Meme #870",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_870.webp",
+    "url": ""
+  },
+  "871": {
+    "id": 871,
+    "name": "Pakistani Meme #871",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_871.mp3",
+    "url": ""
+  },
+  "872": {
+    "id": 872,
+    "name": "Pakistani Meme #872",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_872.mp4",
+    "url": ""
+  },
+  "873": {
+    "id": 873,
+    "name": "Pakistani Meme #873",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_873.webp",
+    "url": ""
+  },
+  "874": {
+    "id": 874,
+    "name": "Pakistani Meme #874",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_874.webp",
+    "url": ""
+  },
+  "875": {
+    "id": 875,
+    "name": "Pakistani Meme #875",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_875.mp3",
+    "url": ""
+  },
+  "876": {
+    "id": 876,
+    "name": "Pakistani Meme #876",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_876.mp4",
+    "url": ""
+  },
+  "877": {
+    "id": 877,
+    "name": "Pakistani Meme #877",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_877.webp",
+    "url": ""
+  },
+  "878": {
+    "id": 878,
+    "name": "Pakistani Meme #878",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_878.webp",
+    "url": ""
+  },
+  "879": {
+    "id": 879,
+    "name": "Pakistani Meme #879",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_879.mp3",
+    "url": ""
+  },
+  "880": {
+    "id": 880,
+    "name": "Pakistani Meme #880",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_880.mp4",
+    "url": ""
+  },
+  "881": {
+    "id": 881,
+    "name": "Pakistani Meme #881",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_881.webp",
+    "url": ""
+  },
+  "882": {
+    "id": 882,
+    "name": "Pakistani Meme #882",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_882.webp",
+    "url": ""
+  },
+  "883": {
+    "id": 883,
+    "name": "Pakistani Meme #883",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_883.mp3",
+    "url": ""
+  },
+  "884": {
+    "id": 884,
+    "name": "Pakistani Meme #884",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_884.mp4",
+    "url": ""
+  },
+  "885": {
+    "id": 885,
+    "name": "Pakistani Meme #885",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_885.webp",
+    "url": ""
+  },
+  "886": {
+    "id": 886,
+    "name": "Pakistani Meme #886",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_886.webp",
+    "url": ""
+  },
+  "887": {
+    "id": 887,
+    "name": "Pakistani Meme #887",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_887.mp3",
+    "url": ""
+  },
+  "888": {
+    "id": 888,
+    "name": "Pakistani Meme #888",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_888.mp4",
+    "url": ""
+  },
+  "889": {
+    "id": 889,
+    "name": "Pakistani Meme #889",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_889.webp",
+    "url": ""
+  },
+  "890": {
+    "id": 890,
+    "name": "Pakistani Meme #890",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_890.webp",
+    "url": ""
+  },
+  "891": {
+    "id": 891,
+    "name": "Pakistani Meme #891",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_891.mp3",
+    "url": ""
+  },
+  "892": {
+    "id": 892,
+    "name": "Pakistani Meme #892",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_892.mp4",
+    "url": ""
+  },
+  "893": {
+    "id": 893,
+    "name": "Pakistani Meme #893",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_893.webp",
+    "url": ""
+  },
+  "894": {
+    "id": 894,
+    "name": "Pakistani Meme #894",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_894.webp",
+    "url": ""
+  },
+  "895": {
+    "id": 895,
+    "name": "Pakistani Meme #895",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_895.mp3",
+    "url": ""
+  },
+  "896": {
+    "id": 896,
+    "name": "Pakistani Meme #896",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_896.mp4",
+    "url": ""
+  },
+  "897": {
+    "id": 897,
+    "name": "Pakistani Meme #897",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_897.webp",
+    "url": ""
+  },
+  "898": {
+    "id": 898,
+    "name": "Pakistani Meme #898",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_898.webp",
+    "url": ""
+  },
+  "899": {
+    "id": 899,
+    "name": "Pakistani Meme #899",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_899.mp3",
+    "url": ""
+  },
+  "900": {
+    "id": 900,
+    "name": "Pakistani Meme #900",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_900.mp4",
+    "url": ""
+  },
+  "901": {
+    "id": 901,
+    "name": "Pakistani Meme #901",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_901.webp",
+    "url": ""
+  },
+  "902": {
+    "id": 902,
+    "name": "Pakistani Meme #902",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_902.webp",
+    "url": ""
+  },
+  "903": {
+    "id": 903,
+    "name": "Pakistani Meme #903",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_903.mp3",
+    "url": ""
+  },
+  "904": {
+    "id": 904,
+    "name": "Pakistani Meme #904",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_904.mp4",
+    "url": ""
+  },
+  "905": {
+    "id": 905,
+    "name": "Pakistani Meme #905",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_905.webp",
+    "url": ""
+  },
+  "906": {
+    "id": 906,
+    "name": "Pakistani Meme #906",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_906.webp",
+    "url": ""
+  },
+  "907": {
+    "id": 907,
+    "name": "Pakistani Meme #907",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_907.mp3",
+    "url": ""
+  },
+  "908": {
+    "id": 908,
+    "name": "Pakistani Meme #908",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_908.mp4",
+    "url": ""
+  },
+  "909": {
+    "id": 909,
+    "name": "Pakistani Meme #909",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_909.webp",
+    "url": ""
+  },
+  "910": {
+    "id": 910,
+    "name": "Pakistani Meme #910",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_910.webp",
+    "url": ""
+  },
+  "911": {
+    "id": 911,
+    "name": "Pakistani Meme #911",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_911.mp3",
+    "url": ""
+  },
+  "912": {
+    "id": 912,
+    "name": "Pakistani Meme #912",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_912.mp4",
+    "url": ""
+  },
+  "913": {
+    "id": 913,
+    "name": "Pakistani Meme #913",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_913.webp",
+    "url": ""
+  },
+  "914": {
+    "id": 914,
+    "name": "Pakistani Meme #914",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_914.webp",
+    "url": ""
+  },
+  "915": {
+    "id": 915,
+    "name": "Pakistani Meme #915",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_915.mp3",
+    "url": ""
+  },
+  "916": {
+    "id": 916,
+    "name": "Pakistani Meme #916",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_916.mp4",
+    "url": ""
+  },
+  "917": {
+    "id": 917,
+    "name": "Pakistani Meme #917",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_917.webp",
+    "url": ""
+  },
+  "918": {
+    "id": 918,
+    "name": "Pakistani Meme #918",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_918.webp",
+    "url": ""
+  },
+  "919": {
+    "id": 919,
+    "name": "Pakistani Meme #919",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_919.mp3",
+    "url": ""
+  },
+  "920": {
+    "id": 920,
+    "name": "Pakistani Meme #920",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_920.mp4",
+    "url": ""
+  },
+  "921": {
+    "id": 921,
+    "name": "Pakistani Meme #921",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_921.webp",
+    "url": ""
+  },
+  "922": {
+    "id": 922,
+    "name": "Pakistani Meme #922",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_922.webp",
+    "url": ""
+  },
+  "923": {
+    "id": 923,
+    "name": "Pakistani Meme #923",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_923.mp3",
+    "url": ""
+  },
+  "924": {
+    "id": 924,
+    "name": "Pakistani Meme #924",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_924.mp4",
+    "url": ""
+  },
+  "925": {
+    "id": 925,
+    "name": "Pakistani Meme #925",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_925.webp",
+    "url": ""
+  },
+  "926": {
+    "id": 926,
+    "name": "Pakistani Meme #926",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_926.webp",
+    "url": ""
+  },
+  "927": {
+    "id": 927,
+    "name": "Pakistani Meme #927",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_927.mp3",
+    "url": ""
+  },
+  "928": {
+    "id": 928,
+    "name": "Pakistani Meme #928",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_928.mp4",
+    "url": ""
+  },
+  "929": {
+    "id": 929,
+    "name": "Pakistani Meme #929",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_929.webp",
+    "url": ""
+  },
+  "930": {
+    "id": 930,
+    "name": "Pakistani Meme #930",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_930.webp",
+    "url": ""
+  },
+  "931": {
+    "id": 931,
+    "name": "Pakistani Meme #931",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_931.mp3",
+    "url": ""
+  },
+  "932": {
+    "id": 932,
+    "name": "Pakistani Meme #932",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_932.mp4",
+    "url": ""
+  },
+  "933": {
+    "id": 933,
+    "name": "Pakistani Meme #933",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_933.webp",
+    "url": ""
+  },
+  "934": {
+    "id": 934,
+    "name": "Pakistani Meme #934",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_934.webp",
+    "url": ""
+  },
+  "935": {
+    "id": 935,
+    "name": "Pakistani Meme #935",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_935.mp3",
+    "url": ""
+  },
+  "936": {
+    "id": 936,
+    "name": "Pakistani Meme #936",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_936.mp4",
+    "url": ""
+  },
+  "937": {
+    "id": 937,
+    "name": "Pakistani Meme #937",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_937.webp",
+    "url": ""
+  },
+  "938": {
+    "id": 938,
+    "name": "Pakistani Meme #938",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_938.webp",
+    "url": ""
+  },
+  "939": {
+    "id": 939,
+    "name": "Pakistani Meme #939",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_939.mp3",
+    "url": ""
+  },
+  "940": {
+    "id": 940,
+    "name": "Pakistani Meme #940",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_940.mp4",
+    "url": ""
+  },
+  "941": {
+    "id": 941,
+    "name": "Pakistani Meme #941",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_941.webp",
+    "url": ""
+  },
+  "942": {
+    "id": 942,
+    "name": "Pakistani Meme #942",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_942.webp",
+    "url": ""
+  },
+  "943": {
+    "id": 943,
+    "name": "Pakistani Meme #943",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_943.mp3",
+    "url": ""
+  },
+  "944": {
+    "id": 944,
+    "name": "Pakistani Meme #944",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_944.mp4",
+    "url": ""
+  },
+  "945": {
+    "id": 945,
+    "name": "Pakistani Meme #945",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_945.webp",
+    "url": ""
+  },
+  "946": {
+    "id": 946,
+    "name": "Pakistani Meme #946",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_946.webp",
+    "url": ""
+  },
+  "947": {
+    "id": 947,
+    "name": "Pakistani Meme #947",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_947.mp3",
+    "url": ""
+  },
+  "948": {
+    "id": 948,
+    "name": "Pakistani Meme #948",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_948.mp4",
+    "url": ""
+  },
+  "949": {
+    "id": 949,
+    "name": "Pakistani Meme #949",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_949.webp",
+    "url": ""
+  },
+  "950": {
+    "id": 950,
+    "name": "Pakistani Meme #950",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_950.webp",
+    "url": ""
+  },
+  "951": {
+    "id": 951,
+    "name": "Pakistani Meme #951",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_951.mp3",
+    "url": ""
+  },
+  "952": {
+    "id": 952,
+    "name": "Pakistani Meme #952",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_952.mp4",
+    "url": ""
+  },
+  "953": {
+    "id": 953,
+    "name": "Pakistani Meme #953",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_953.webp",
+    "url": ""
+  },
+  "954": {
+    "id": 954,
+    "name": "Pakistani Meme #954",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_954.webp",
+    "url": ""
+  },
+  "955": {
+    "id": 955,
+    "name": "Pakistani Meme #955",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_955.mp3",
+    "url": ""
+  },
+  "956": {
+    "id": 956,
+    "name": "Pakistani Meme #956",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_956.mp4",
+    "url": ""
+  },
+  "957": {
+    "id": 957,
+    "name": "Pakistani Meme #957",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_957.webp",
+    "url": ""
+  },
+  "958": {
+    "id": 958,
+    "name": "Pakistani Meme #958",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_958.webp",
+    "url": ""
+  },
+  "959": {
+    "id": 959,
+    "name": "Pakistani Meme #959",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_959.mp3",
+    "url": ""
+  },
+  "960": {
+    "id": 960,
+    "name": "Pakistani Meme #960",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_960.mp4",
+    "url": ""
+  },
+  "961": {
+    "id": 961,
+    "name": "Pakistani Meme #961",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_961.webp",
+    "url": ""
+  },
+  "962": {
+    "id": 962,
+    "name": "Pakistani Meme #962",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_962.webp",
+    "url": ""
+  },
+  "963": {
+    "id": 963,
+    "name": "Pakistani Meme #963",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_963.mp3",
+    "url": ""
+  },
+  "964": {
+    "id": 964,
+    "name": "Pakistani Meme #964",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_964.mp4",
+    "url": ""
+  },
+  "965": {
+    "id": 965,
+    "name": "Pakistani Meme #965",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_965.webp",
+    "url": ""
+  },
+  "966": {
+    "id": 966,
+    "name": "Pakistani Meme #966",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_966.webp",
+    "url": ""
+  },
+  "967": {
+    "id": 967,
+    "name": "Pakistani Meme #967",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_967.mp3",
+    "url": ""
+  },
+  "968": {
+    "id": 968,
+    "name": "Pakistani Meme #968",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_968.mp4",
+    "url": ""
+  },
+  "969": {
+    "id": 969,
+    "name": "Pakistani Meme #969",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_969.webp",
+    "url": ""
+  },
+  "970": {
+    "id": 970,
+    "name": "Pakistani Meme #970",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_970.webp",
+    "url": ""
+  },
+  "971": {
+    "id": 971,
+    "name": "Pakistani Meme #971",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_971.mp3",
+    "url": ""
+  },
+  "972": {
+    "id": 972,
+    "name": "Pakistani Meme #972",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_972.mp4",
+    "url": ""
+  },
+  "973": {
+    "id": 973,
+    "name": "Pakistani Meme #973",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_973.webp",
+    "url": ""
+  },
+  "974": {
+    "id": 974,
+    "name": "Pakistani Meme #974",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_974.webp",
+    "url": ""
+  },
+  "975": {
+    "id": 975,
+    "name": "Pakistani Meme #975",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_975.mp3",
+    "url": ""
+  },
+  "976": {
+    "id": 976,
+    "name": "Pakistani Meme #976",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_976.mp4",
+    "url": ""
+  },
+  "977": {
+    "id": 977,
+    "name": "Pakistani Meme #977",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_977.webp",
+    "url": ""
+  },
+  "978": {
+    "id": 978,
+    "name": "Pakistani Meme #978",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_978.webp",
+    "url": ""
+  },
+  "979": {
+    "id": 979,
+    "name": "Pakistani Meme #979",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_979.mp3",
+    "url": ""
+  },
+  "980": {
+    "id": 980,
+    "name": "Pakistani Meme #980",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_980.mp4",
+    "url": ""
+  },
+  "981": {
+    "id": 981,
+    "name": "Pakistani Meme #981",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_981.webp",
+    "url": ""
+  },
+  "982": {
+    "id": 982,
+    "name": "Pakistani Meme #982",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_982.webp",
+    "url": ""
+  },
+  "983": {
+    "id": 983,
+    "name": "Pakistani Meme #983",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_983.mp3",
+    "url": ""
+  },
+  "984": {
+    "id": 984,
+    "name": "Pakistani Meme #984",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_984.mp4",
+    "url": ""
+  },
+  "985": {
+    "id": 985,
+    "name": "Pakistani Meme #985",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_985.webp",
+    "url": ""
+  },
+  "986": {
+    "id": 986,
+    "name": "Pakistani Meme #986",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_986.webp",
+    "url": ""
+  },
+  "987": {
+    "id": 987,
+    "name": "Pakistani Meme #987",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_987.mp3",
+    "url": ""
+  },
+  "988": {
+    "id": 988,
+    "name": "Pakistani Meme #988",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_988.mp4",
+    "url": ""
+  },
+  "989": {
+    "id": 989,
+    "name": "Pakistani Meme #989",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_989.webp",
+    "url": ""
+  },
+  "990": {
+    "id": 990,
+    "name": "Pakistani Meme #990",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_990.webp",
+    "url": ""
+  },
+  "991": {
+    "id": 991,
+    "name": "Pakistani Meme #991",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_991.mp3",
+    "url": ""
+  },
+  "992": {
+    "id": 992,
+    "name": "Pakistani Meme #992",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_992.mp4",
+    "url": ""
+  },
+  "993": {
+    "id": 993,
+    "name": "Pakistani Meme #993",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_993.webp",
+    "url": ""
+  },
+  "994": {
+    "id": 994,
+    "name": "Pakistani Meme #994",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_994.webp",
+    "url": ""
+  },
+  "995": {
+    "id": 995,
+    "name": "Pakistani Meme #995",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_995.mp3",
+    "url": ""
+  },
+  "996": {
+    "id": 996,
+    "name": "Pakistani Meme #996",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_996.mp4",
+    "url": ""
+  },
+  "997": {
+    "id": 997,
+    "name": "Pakistani Meme #997",
+    "category": "pakistani_meme",
+    "type": "sticker",
+    "path": "database/stickers/st_997.webp",
+    "url": ""
+  },
+  "998": {
+    "id": 998,
+    "name": "Pakistani Meme #998",
+    "category": "funny_comedy",
+    "type": "sticker",
+    "path": "database/stickers/st_998.webp",
+    "url": ""
+  },
+  "999": {
+    "id": 999,
+    "name": "Pakistani Meme #999",
+    "category": "sound_meme",
+    "type": "audio",
+    "path": "database/stickers/st_999.mp3",
+    "url": ""
+  },
+  "1000": {
+    "id": 1000,
+    "name": "Pakistani Meme #1000",
+    "category": "video_meme",
+    "type": "video",
+    "path": "database/stickers/st_1000.mp4",
+    "url": ""
+  }
+}

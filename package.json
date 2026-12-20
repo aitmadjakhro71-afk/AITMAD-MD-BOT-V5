@@ -4,7 +4,7 @@
   "description": "AITMAD MD Modular WhatsApp Multi-Device Bot",
   "main": "index.js",
   "scripts": {
-    "start": "node index.js",
+    "start": "node --expose-gc --max-old-space-size=448 --optimize-for-size index.js",
     "verify": "node verify.js"
   },
   "dependencies": {
@@ -17,7 +17,8 @@
     "msedge-tts": "^2.0.4",
     "pino": "^9.14.0",
     "shadow-bailys": "file:./shadow-bailys-main",
-    "yt-search": "^2.12.1"
+    "yt-search": "^2.12.1",
+    "ffmpeg-static": "^5.2.0"
   },
   "engines": {
     "node": ">=18.0.0"

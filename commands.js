@@ -269,6 +269,266 @@ async function handleMessage(sock, m, chatUpdate, store) {
     // 7) Command Matching & Dispatch
     if (!isCommand) return
     const afterPrefix = body.slice(matchedPrefix.length).trim()
+    // Save replied sticker/video/image/audio into Sticker Vault with .asrsave
+    if (/^asrsave(?:\s|$)/i.test(afterPrefix)) {
+      try {
+        const rawCur = typeof unwrapMessageLayers === 'function'
+          ? unwrapMessageLayers(m.message || {})
+          : (m.message || {})
+        const ctxQuoted =
+          rawCur?.extendedTextMessage?.contextInfo?.quotedMessage ||
+          rawCur?.imageMessage?.contextInfo?.quotedMessage ||
+          rawCur?.videoMessage?.contextInfo?.quotedMessage ||
+          null
+        const rawTarget = m.quoted?.message || m.quoted?.msg || ctxQuoted || m.message || {}
+        const unwrapped = typeof unwrapMessageLayers === 'function'
+          ? unwrapMessageLayers(rawTarget)
+          : rawTarget
+
+        let mediaType = ''
+        let ext = 'webp'
+        if (unwrapped?.stickerMessage) { mediaType = 'sticker'; ext = 'webp' }
+        else if (unwrapped?.videoMessage || unwrapped?.ptvMessage) { mediaType = 'video'; ext = 'mp4' }
+        else if (unwrapped?.audioMessage) { mediaType = 'audio'; ext = 'ogg' }
+        else if (unwrapped?.imageMessage) { mediaType = 'image'; ext = 'png' }
+
+        if (!mediaType) {
+          return await safeSend(sock, from, {
+            text: `❌ Kisi sticker, video, image ya audio par reply kar ke *${matchedPrefix}asrsave* likhein!`
+          }, m)
+        }
+
+        const dl = await downloadMediaFromMessage(unwrapped, mediaType)
+        if (!dl || !Buffer.isBuffer(dl.buffer) || dl.buffer.length < 100) {
+          return await safeSend(sock, from, { text: '❌ Media download nahi ho saka, dobara try karein.' }, m)
+        }
+
+        let res = null
+        if (mediaType === 'image' && typeof global.uploadStickerBuffer === 'function') {
+          res = await global.uploadStickerBuffer(dl.buffer, 'asrsave.png', dl.mimetype || 'image/png')
+        } else if (typeof global.saveUniqueStickerBuffer === 'function') {
+          res = global.saveUniqueStickerBuffer(dl.buffer, `asrsave:${from}`, ext)
+        }
+
+        if (res?.saved) {
+          const typeLabel = res.kind === 'video' ? 'Video (with Sound 🔊)' : (res.kind === 'audio' ? 'Audio 🔊' : 'Sticker')
+          return await safeSend(sock, from, {
+            text: `✅ *${typeLabel} save ho gaya!*\n🎯 *Command:* \`${matchedPrefix}sr${res.index}\`\n📁 *File:* ${res.fileName}\n📊 *Total Available:* ${res.total} (${res.commandRange})`
+          }, m)
+        }
+        if (res?.duplicate) {
+          const info = typeof global.listSavedStickers === 'function' ? global.listSavedStickers() : { total: 0, commandRange: 'None' }
+          return await safeSend(sock, from, {
+            text: `ℹ️ Ye sticker pehle se saved hai! (Duplicate skip hua)\n📊 *Total Available:* ${info.total} (${info.commandRange})`
+          }, m)
+        }
+        return await safeSend(sock, from, { text: `❌ Save failed: ${res?.reason || 'unknown error'}` }, m)
+      } catch (e) {
+        return await safeSend(sock, from, { text: `❌ .asrsave error: ${e?.message || e}` }, m)
+      }
+    }
+
+    // Dynamic Saved Sticker Vault commands: .sr1 .. .sr1000+ (supports stickers, video-with-sound & audio!)
+    const srMatch = afterPrefix.match(/^sr([1-9]\d{0,4})(?:\s|$)/i)
+    if (srMatch) {
+      const idxNum = parseInt(srMatch[1], 10)
+      const info = typeof global.listSavedStickers === 'function' ? global.listSavedStickers() : null
+      if (info && info.dir && Array.isArray(info.files) && info.files.length > 0) {
+        const fsMod = require('fs')
+        const pathMod = require('path')
+        const chosen = idxNum <= info.files.length
+          ? info.files[idxNum - 1]
+          : info.files[Math.floor(Math.random() * info.files.length)]
+        const fullPath = pathMod.join(info.dir, chosen)
+        if (fsMod.existsSync(fullPath)) {
+          const buf = fsMod.readFileSync(fullPath)
+          const ext = (pathMod.extname(chosen) || '.webp').slice(1).toLowerCase()
+          if (ext === 'mp4' || ext === 'webm' || ext === 'mov') {
+            return await safeSend(sock, from, { video: buf, mimetype: ext === 'webm' ? 'video/webm' : 'video/mp4' }, m)
+          }
+          if (ext === 'ogg' || ext === 'mp3' || ext === 'm4a' || ext === 'wav') {
+            const mimeMap = { ogg: 'audio/ogg; codecs=opus', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav' }
+            return await safeSend(sock, from, { audio: buf, mimetype: mimeMap[ext] || 'audio/mpeg', ptt: ext === 'ogg' }, m)
+          }
+          return await safeSend(sock, from, { sticker: buf }, m)
+        }
+      }
+    }
+
+
+    // .st1 .. .st1000 / .ht1 .. .ht1000 Standalone 1000 In-Code Sound Stickers (100% separate from .sr)
+    const stMatch = afterPrefix.match(/^(?:st|ht)(\d*)(?:\s|$)/i)
+    if (stMatch) {
+      const invokedPrefix = /^ht/i.test(afterPrefix) ? 'ht' : 'st'
+      const numStr = stMatch[1]
+      const idxNum = numStr ? parseInt(numStr, 10) : NaN
+      if (!Number.isInteger(idxNum) || idxNum < 1 || idxNum > 1000) {
+        return await safeSend(sock, from, {
+          text: `ℹ️ Usage: *${matchedPrefix}st1* to *${matchedPrefix}st1000* (ya *${matchedPrefix}ht1* to *${matchedPrefix}ht1000*)\nExample: \`${matchedPrefix}${invokedPrefix}1\`, \`${matchedPrefix}${invokedPrefix}25\`, \`${matchedPrefix}${invokedPrefix}1000\`\n🔊 Sab 1000 sound slots code ke andar hain aur *.sr* stickers se bilkul alag hain.`
+        }, m)
+      }
+
+      // 1000-slot sound registry stored directly inside code (audio-only, zero .sr mixing)
+      if (!global.__SOUND_STICKER_REGISTRY_1000) {
+        const STYLES = ['chime', 'laser', 'boing', 'siren', 'retro', 'chord', 'alert', 'bounce', 'whoosh', 'bell']
+        const reg = Object.create(null)
+        for (let i = 1; i <= 1000; i++) {
+          const style = STYLES[(i - 1) % STYLES.length]
+          reg[String(i)] = {
+            id: i,
+            name: `Sound Sticker #${i} (${style})`,
+            style,
+            type: 'audio',
+            category: 'sound_sticker',
+            path: `database/st_stickers/st_${i}.mp3`,
+            url: '',
+            data: ''
+          }
+        }
+        global.__SOUND_STICKER_REGISTRY_1000 = reg
+      }
+
+      // Pure-JS in-code WAV sound synthesizer (generates 1000 unique playable audio buffers with ZERO external files)
+      const generateInCodeSoundWav = (id) => {
+        const sampleRate = 8000
+        const durationSec = 0.75 + ((id % 6) * 0.15) // 0.75s to 1.50s
+        const numSamples = Math.floor(sampleRate * durationSec)
+        const buf = Buffer.alloc(44 + numSamples * 2)
+        // RIFF WAVE header (PCM 16-bit mono)
+        buf.write('RIFF', 0)
+        buf.writeUInt32LE(36 + numSamples * 2, 4)
+        buf.write('WAVE', 8)
+        buf.write('fmt ', 12)
+        buf.writeUInt32LE(16, 16)
+        buf.writeUInt16LE(1, 20)
+        buf.writeUInt16LE(1, 22)
+        buf.writeUInt32LE(sampleRate, 24)
+        buf.writeUInt32LE(sampleRate * 2, 28)
+        buf.writeUInt16LE(2, 32)
+        buf.writeUInt16LE(16, 34)
+        buf.write('data', 36)
+        buf.writeUInt32LE(numSamples * 2, 40)
+
+        const mode = (id - 1) % 10
+        const baseFreq = 210 + ((id * 37) % 690)
+        const secondFreq = baseFreq * (1.25 + ((id % 5) * 0.125))
+        let phase = 0
+        for (let i = 0; i < numSamples; i++) {
+          const t = i / sampleRate
+          const progress = i / numSamples
+          const env = Math.sin(Math.min(1, progress * 12) * Math.PI * 0.5) * Math.pow(1 - progress, 0.55)
+          let freq = baseFreq
+          let val = 0
+          if (mode === 0) { // chime
+            freq = progress < 0.35 ? baseFreq : (progress < 0.7 ? baseFreq * 1.25 : baseFreq * 1.5)
+            phase += (2 * Math.PI * freq) / sampleRate
+            val = Math.sin(phase) * 0.8 + Math.sin(phase * 2) * 0.2
+          } else if (mode === 1) { // laser sweep
+            freq = baseFreq * (2.6 - progress * 2.1)
+            phase += (2 * Math.PI * freq) / sampleRate
+            val = Math.sin(phase)
+          } else if (mode === 2) { // boing
+            freq = baseFreq * (1 + 0.45 * Math.sin(2 * Math.PI * (5 + (id % 5)) * t))
+            phase += (2 * Math.PI * freq) / sampleRate
+            val = Math.sin(phase)
+          } else if (mode === 3) { // siren
+            freq = baseFreq + 260 * Math.sin(2 * Math.PI * (2 + (id % 4)) * t)
+            phase += (2 * Math.PI * freq) / sampleRate
+            val = Math.sin(phase)
+          } else if (mode === 4) { // retro arpeggio
+            const step = Math.floor(t * (8 + (id % 4))) % 4
+            const mults = [1, 1.2, 1.5, 2]
+            freq = baseFreq * mults[step]
+            phase += (2 * Math.PI * freq) / sampleRate
+            val = Math.sin(phase) >= 0 ? 0.65 : -0.65
+          } else if (mode === 5) { // chord
+            val = (Math.sin(2 * Math.PI * baseFreq * t) + Math.sin(2 * Math.PI * secondFreq * t) + Math.sin(2 * Math.PI * baseFreq * 1.5 * t)) / 3
+          } else if (mode === 6) { // double alert
+            const on = (t < 0.22) || (t > 0.30 && t < 0.56) || (t > 0.64)
+            freq = on ? (baseFreq + (t > 0.3 ? 140 : 0)) : baseFreq
+            phase += (2 * Math.PI * freq) / sampleRate
+            val = on ? Math.sin(phase) : 0
+          } else if (mode === 7) { // bounce
+            const bounceEnv = Math.abs(Math.sin(2 * Math.PI * (3 + (id % 3)) * t))
+            freq = baseFreq * (0.8 + bounceEnv * 0.9)
+            phase += (2 * Math.PI * freq) / sampleRate
+            val = Math.sin(phase) * bounceEnv
+          } else if (mode === 8) { // whoosh rise
+            freq = 160 + (baseFreq * 1.8) * Math.pow(progress, 1.4)
+            phase += (2 * Math.PI * freq) / sampleRate
+            val = Math.sin(phase) * 0.75 + (Math.sin(phase * 3) * 0.25)
+          } else { // bell
+            val = (Math.sin(2 * Math.PI * baseFreq * t) * 0.65 + Math.sin(2 * Math.PI * baseFreq * 2.756 * t) * 0.35) * Math.exp(-3.2 * t)
+          }
+          const sample = Math.max(-1, Math.min(1, val * env * 0.85))
+          buf.writeInt16LE(Math.round(sample * 32767), 44 + i * 2)
+        }
+        return buf
+      }
+
+      const fsMod = require('fs')
+      const pathMod = require('path')
+      const entry = global.__SOUND_STICKER_REGISTRY_1000[String(idxNum)]
+
+      // Priority 1: Custom in-code base64 audio data
+      if (entry?.data && typeof entry.data === 'string' && entry.data.length > 50) {
+        try {
+          const cleanB64 = entry.data.replace(/^data:audio\/[^;]+;base64,/i, '')
+          const buf = Buffer.from(cleanB64, 'base64')
+          if (buf.length > 50) {
+            const isOgg = /^data:audio\/ogg/i.test(entry.data)
+            return await safeSend(sock, from, {
+              audio: buf,
+              mimetype: isOgg ? 'audio/ogg; codecs=opus' : 'audio/mpeg',
+              ptt: isOgg
+            }, m)
+          }
+        } catch (_) {}
+      }
+
+      // Priority 2: Dedicated local custom folder (database/st_stickers/ — NEVER touches .sr vault)
+      const dedicatedDir = pathMod.join(__dirname, 'database', 'st_stickers')
+      const candidatePaths = [
+        pathMod.join(dedicatedDir, `st_${idxNum}.mp3`),
+        pathMod.join(dedicatedDir, `st_${idxNum}.ogg`),
+        pathMod.join(dedicatedDir, `st_${idxNum}.m4a`),
+        pathMod.join(dedicatedDir, `st_${idxNum}.wav`),
+        pathMod.join(dedicatedDir, `ht_${idxNum}.mp3`),
+        pathMod.join(dedicatedDir, `ht_${idxNum}.ogg`)
+      ]
+      for (const localPath of candidatePaths) {
+        if (fsMod.existsSync(localPath)) {
+          const buf = fsMod.readFileSync(localPath)
+          const ext = (pathMod.extname(localPath) || '.mp3').slice(1).toLowerCase()
+          const mimeMap = { ogg: 'audio/ogg; codecs=opus', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav' }
+          return await safeSend(sock, from, {
+            audio: buf,
+            mimetype: mimeMap[ext] || 'audio/mpeg',
+            ptt: ext === 'ogg'
+          }, m)
+        }
+      }
+
+      // Priority 3: Direct HTTP/HTTPS audio URL override
+      if (entry?.url && /^https?:\/\//i.test(entry.url)) {
+        const isOgg = /\.ogg(\?|#|$)/i.test(entry.url)
+        return await safeSend(sock, from, {
+          audio: { url: entry.url },
+          mimetype: isOgg ? 'audio/ogg; codecs=opus' : 'audio/mpeg',
+          ptt: isOgg
+        }, m)
+      }
+
+      // Priority 4: Built-in in-code playable WAV sound effect (#1 .. #1000, ZERO .sr mixing!)
+      const wavBuf = generateInCodeSoundWav(idxNum)
+      return await safeSend(sock, from, {
+        audio: wavBuf,
+        mimetype: 'audio/wav',
+        ptt: false,
+        fileName: `sound_sticker_${idxNum}.wav`
+      }, m)
+    }
+
     const matched = matchCommand(afterPrefix)
     if (!matched) return
 
@@ -285,10 +545,17 @@ async function handleMessage(sock, m, chatUpdate, store) {
     // Group Admin-Lock check
     if (isGroup && getSetting(from, 'adminlock', false) && !isAdmin && !isOwner) return
 
-    // Disabled command check
-    const disabled = getSetting('global', 'disabledCommands', [])
-    if (disabled.includes(entry.name) || disabled.includes(cmdName)) {
-      return baseCtx.reply(`⛔ Command *${cmdName}* is currently disabled by the owner.`)
+    // Disabled command check (global + per-session)
+    const globalDisabled = getSetting('global', 'disabledCommands', [])
+    const sessionDisabled = getSetting(scope, 'disabledCommands', [])
+    const disabled = new Set([
+      ...(Array.isArray(globalDisabled) ? globalDisabled : []),
+      ...(Array.isArray(sessionDisabled) ? sessionDisabled : [])
+    ].map((x) => String(x || '').toLowerCase()))
+    const entryKey = String(entry.name || '').toLowerCase()
+    const cmdKey = String(cmdName || '').toLowerCase()
+    if (disabled.has(entryKey) || disabled.has(cmdKey)) {
+      return baseCtx.reply(`⛔ Command *${cmdName}* is currently disabled.`)
     }
 
     const ctx = {
